@@ -1,0 +1,22 @@
+# Go build & coverage artifacts
+/bin/
+*.exe
+*.out
+*.test
+coverage.txt
+
+# Generated WASM assets (rebuilt deterministically by scripts/verify.ps1)
+web/public/shicho.wasm
+web/public/wasm_exec.js
+
+# Node / Vite
+web/node_modules/
+web/dist/
+web/.vite/
+*.tsbuildinfo
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

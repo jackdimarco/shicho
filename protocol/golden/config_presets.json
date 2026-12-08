@@ -1,0 +1,147 @@
+{
+  "protocolVersion": 1,
+  "presets": [
+    {
+      "id": "standard-9",
+      "name": "Standard 9x9",
+      "description": "9x9 · First to 10 captures · Extended capture race",
+      "config": {
+        "boardSize": 9,
+        "captureTarget": 10,
+        "opening": "empty",
+        "timeControl": {
+          "kind": "unlimited"
+        },
+        "hostColor": "black"
+      }
+    },
+    {
+      "id": "classic-atari",
+      "name": "Classic Atari Go",
+      "description": "9x9 · First capture wins · Traditional Capture Go",
+      "config": {
+        "boardSize": 9,
+        "captureTarget": 1,
+        "opening": "empty",
+        "timeControl": {
+          "kind": "unlimited"
+        },
+        "hostColor": "black"
+      }
+    },
+    {
+      "id": "crosscut-duel",
+      "name": "Cross-Cut Duel",
+      "description": "9x9 · First capture · Center cross-cut · 3+2 blitz",
+      "config": {
+        "boardSize": 9,
+        "captureTarget": 1,
+        "opening": "crosscut",
+        "timeControl": {
+          "kind": "fischer",
+          "baseMs": 180000,
+          "incrementMs": 2000
+        },
+        "hostColor": "random"
+      }
+    },
+    {
+      "id": "quick-7",
+      "name": "Quick 7x7",
+      "description": "7x7 · First to 5 captures · 3+2 blitz",
+      "config": {
+        "boardSize": 7,
+        "captureTarget": 5,
+        "opening": "empty",
+        "timeControl": {
+          "kind": "fischer",
+          "baseMs": 180000,
+          "incrementMs": 2000
+        },
+        "hostColor": "black"
+      }
+    },
+    {
+      "id": "micro-5",
+      "name": "Micro 5x5",
+      "description": "5x5 · First to 3 captures · Rapid tactical warm-up",
+      "config": {
+        "boardSize": 5,
+        "captureTarget": 3,
+        "opening": "empty",
+        "timeControl": {
+          "kind": "unlimited"
+        },
+        "hostColor": "black"
+      }
+    },
+    {
+      "id": "deep-13",
+      "name": "Deep 13x13",
+      "description": "13x13 · First to 10 captures · 5+3 rapid",
+      "config": {
+        "boardSize": 13,
+        "captureTarget": 10,
+        "opening": "empty",
+        "timeControl": {
+          "kind": "fischer",
+          "baseMs": 300000,
+          "incrementMs": 3000
+        },
+        "hostColor": "black"
+      }
+    }
+  ],
+  "invalidConfigs": [
+    {
+      "name": "unsupported_board_size",
+      "config": {
+        "boardSize": 11,
+        "captureTarget": 5,
+        "opening": "empty",
+        "timeControl": { "kind": "unlimited" },
+        "hostColor": "black"
+      }
+    },
+    {
+      "name": "capture_target_zero",
+      "config": {
+        "boardSize": 9,
+        "captureTarget": 0,
+        "opening": "empty",
+        "timeControl": { "kind": "unlimited" },
+        "hostColor": "black"
+      }
+    },
+    {
+      "name": "capture_target_above_board_cap",
+      "config": {
+        "boardSize": 5,
+        "captureTarget": 11,
+        "opening": "empty",
+        "timeControl": { "kind": "unlimited" },
+        "hostColor": "black"
+      }
+    },
+    {
+      "name": "unlimited_with_base_ms",
+      "config": {
+        "boardSize": 9,
+        "captureTarget": 10,
+        "opening": "empty",
+        "timeControl": { "kind": "unlimited", "baseMs": 60000 },
+        "hostColor": "black"
+      }
+    },
+    {
+      "name": "fischer_base_too_short",
+      "config": {
+        "boardSize": 9,
+        "captureTarget": 10,
+        "opening": "empty",
+        "timeControl": { "kind": "fischer", "baseMs": 5000, "incrementMs": 0 },
+        "hostColor": "black"
+      }
+    }
+  ]
+}
