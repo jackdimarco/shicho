@@ -1,13 +1,16 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"strings"
+	"syscall"
 	"time"
 
-	"github.com/jackdimarco/shicho/internal/protocol"
+	"github.com/jackdimarco/shicho/internal/room"
 )
 
 func main() {
@@ -16,20 +19,33 @@ func main() {
 		addr = ":8080"
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"status":          "ok",
-			"protocolVersion": protocol.ProtocolVersion,
-		})
-	})
+	var allowedOrigins []string
+	if raw := strings.TrimSpace(os.Getenv("SHICHO_ALLOWED_ORIGINS")); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				allowedOrigins = append(allowedOrigins, p)
+			}
+		}
+	}
+
+	mgr := room.NewManager(room.Options{})
+	defer mgr.Close()
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           newHandler(mgr, serverConfig{StaticDir: os.Getenv("SHICHO_STATIC_DIR"), AllowedOrigins: allowedOrigins}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		<-ctx.Done()
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutCtx)
+	}()
 
 	log.Printf("shicho server listening on %s", addr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
