@@ -1,16 +1,23 @@
-import { useSyncExternalStore } from "react";
-import { appStore, type ThemeId } from "../session/AppStore.ts";
+import { useState, useSyncExternalStore } from "react";
+import { DEFAULT_PRESETS } from "../protocol/types.ts";
+import { preferencesStore, type ThemeId } from "../session/PreferencesStore.ts";
 import { cx } from "../styles/cx.ts";
 import styles from "./App.module.css";
 
 const THEMES: readonly { readonly id: ThemeId; readonly label: string }[] = [
-  { id: "slate", label: "Slate" },
+  { id: "kintsugi", label: "Kintsugi" },
+  { id: "porcelain", label: "Porcelain" },
   { id: "goban", label: "Goban" },
-  { id: "paper", label: "Paper" },
 ];
 
 export function App() {
-  const state = useSyncExternalStore(appStore.subscribe, appStore.getSnapshot);
+  const prefs = useSyncExternalStore(
+    preferencesStore.subscribe,
+    preferencesStore.getSnapshot,
+  );
+  const [selectedPresetId, setSelectedPresetId] = useState(
+    DEFAULT_PRESETS[0]?.id ?? "standard-9",
+  );
 
   return (
     <div className={styles.shell}>
@@ -27,10 +34,10 @@ export function App() {
               type="button"
               className={cx(
                 styles.themeButton,
-                state.theme === t.id && styles.themeButtonActive,
+                prefs.theme === t.id && styles.themeButtonActive,
               )}
               onClick={() => {
-                appStore.setTheme(t.id);
+                preferencesStore.setTheme(t.id);
               }}
             >
               {t.label}
@@ -43,14 +50,12 @@ export function App() {
         <section className={styles.card}>
           <h1 className={styles.title}>Play Capture Go</h1>
           <p className={styles.subtitle}>
-            Repository scaffold verified. Choose a format preset below as we
-            build the Go engine, MCTS bot, SVG board, and ephemeral multiplayer
-            rooms.
+            Choose a format preset below.
           </p>
 
           <div className={styles.presetGrid}>
-            {state.presets.map((preset) => {
-              const active = state.selectedPresetId === preset.id;
+            {DEFAULT_PRESETS.map((preset) => {
+              const active = selectedPresetId === preset.id;
               return (
                 <button
                   key={preset.id}
@@ -60,7 +65,7 @@ export function App() {
                     active && styles.presetCardActive,
                   )}
                   onClick={() => {
-                    appStore.selectPreset(preset.id);
+                    setSelectedPresetId(preset.id);
                   }}
                 >
                   <span className={styles.presetName}>{preset.name}</span>
