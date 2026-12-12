@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/jackdimarco/shicho/internal/ai"
@@ -170,59 +169,7 @@ func (s *wasmSession) handle(req rpcRequest) rpcResponse {
 }
 
 func buildSnapshot(g *engine.Game) protocol.GameSnapshot {
-	b := g.Board()
-	ptCount := b.PointCount()
-
-	cells := make([]int, ptCount)
-	illegalEmpty := make(map[int]protocol.IllegalReason)
-
-	for p := range engine.Point(ptCount) {
-		st := b.At(p)
-		cells[p] = int(st)
-		if st == engine.Empty && !b.Finished() {
-			err := b.IsLegal(p)
-			if errors.Is(err, engine.ErrKo) {
-				illegalEmpty[int(p)] = protocol.IllegalKo
-			} else if errors.Is(err, engine.ErrSuicide) {
-				illegalEmpty[int(p)] = protocol.IllegalSuicide
-			}
-		}
-	}
-
-	hist := g.History()
-	var lastMove *protocol.LastMove
-	if len(hist) > 0 {
-		last := hist[len(hist)-1]
-		pt := int(last.Point)
-		if last.Point == engine.PassPoint {
-			pt = -1
-		}
-		captured := make([]int, len(last.Captured))
-		for i, cp := range last.Captured {
-			captured[i] = int(cp)
-		}
-		lastMove = &protocol.LastMove{
-			Player:   last.Player.ProtocolColor(),
-			Point:    pt,
-			Captured: captured,
-		}
-	}
-
-	return protocol.GameSnapshot{
-		Config:            g.Config(),
-		BoardSize:         b.Size(),
-		Cells:             cells,
-		IllegalEmpty:      illegalEmpty,
-		Turn:              b.Turn().ProtocolColor(),
-		Captures:          protocol.CaptureScore{Black: b.Captures(engine.Black), White: b.Captures(engine.White)},
-		CaptureTarget:     b.CaptureTarget(),
-		ConsecutivePasses: b.ConsecutivePasses(),
-		MoveCount:         len(hist),
-		LastMove:          lastMove,
-		Status:            protocol.MatchStatus(g.Status()),
-		Winner:            g.Winner().ProtocolColor(),
-		EndReason:         protocol.EndReason(g.EndReason()),
-	}
+	return g.Snapshot()
 }
 
 func marshalResp(r rpcResponse) string {

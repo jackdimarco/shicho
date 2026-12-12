@@ -156,6 +156,7 @@ const (
 	EndReasonDraw          EndReason = "draw"
 	EndReasonResign        EndReason = "resign"
 	EndReasonTimeout       EndReason = "timeout"
+	EndReasonAbandon       EndReason = "abandon"
 )
 
 type MoveResult struct {

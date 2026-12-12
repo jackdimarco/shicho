@@ -1,6 +1,10 @@
 package engine
 
-import "github.com/jackdimarco/shicho/internal/protocol"
+import (
+	"errors"
+
+	"github.com/jackdimarco/shicho/internal/protocol"
+)
 
 type MoveRecord struct {
 	MoveNumber int
@@ -118,4 +122,76 @@ func (g *Game) Timeout(loser Stone) (MoveResult, error) {
 		Winner:    g.winner,
 		EndReason: g.endReason,
 	}, nil
+}
+
+func (g *Game) Abandon(loser Stone) (MoveResult, error) {
+	if g.finished {
+		return MoveResult{}, ErrGameOver
+	}
+	if loser != Black && loser != White {
+		return MoveResult{}, ErrInvalidPlayer
+	}
+	g.finished = true
+	g.winner = loser.Opponent()
+	g.endReason = EndReasonAbandon
+	return MoveResult{
+		Status:    StatusFinished,
+		Winner:    g.winner,
+		EndReason: g.endReason,
+	}, nil
+}
+
+func (g *Game) Snapshot() protocol.GameSnapshot {
+	b := g.board
+	ptCount := b.PointCount()
+
+	cells := make([]int, ptCount)
+	illegalEmpty := make(map[int]protocol.IllegalReason)
+
+	for p := range Point(ptCount) {
+		st := b.At(p)
+		cells[p] = int(st)
+		if st == Empty && !g.finished {
+			err := b.IsLegal(p)
+			if errors.Is(err, ErrKo) {
+				illegalEmpty[int(p)] = protocol.IllegalKo
+			} else if errors.Is(err, ErrSuicide) {
+				illegalEmpty[int(p)] = protocol.IllegalSuicide
+			}
+		}
+	}
+
+	var lastMove *protocol.LastMove
+	if len(g.history) > 0 {
+		last := g.history[len(g.history)-1]
+		pt := int(last.Point)
+		if last.Point == PassPoint {
+			pt = -1
+		}
+		captured := make([]int, len(last.Captured))
+		for i, cp := range last.Captured {
+			captured[i] = int(cp)
+		}
+		lastMove = &protocol.LastMove{
+			Player:   last.Player.ProtocolColor(),
+			Point:    pt,
+			Captured: captured,
+		}
+	}
+
+	return protocol.GameSnapshot{
+		Config:            g.config,
+		BoardSize:         b.Size(),
+		Cells:             cells,
+		IllegalEmpty:      illegalEmpty,
+		Turn:              b.Turn().ProtocolColor(),
+		Captures:          protocol.CaptureScore{Black: b.Captures(Black), White: b.Captures(White)},
+		CaptureTarget:     b.CaptureTarget(),
+		ConsecutivePasses: b.ConsecutivePasses(),
+		MoveCount:         len(g.history),
+		LastMove:          lastMove,
+		Status:            protocol.MatchStatus(g.Status()),
+		Winner:            g.winner.ProtocolColor(),
+		EndReason:         protocol.EndReason(g.endReason),
+	}
 }
