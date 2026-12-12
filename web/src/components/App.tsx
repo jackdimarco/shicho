@@ -5,6 +5,7 @@ import { cx } from "../styles/cx.ts";
 import styles from "./App.module.css";
 import { BoardSvg } from "./BoardSvg.tsx";
 import { MatchHud } from "./MatchHud.tsx";
+import { RoomBanner } from "./RoomBanner.tsx";
 import { SettingsPopover } from "./SettingsPopover.tsx";
 import { SetupPanel } from "./SetupPanel.tsx";
 
@@ -19,7 +20,9 @@ export function App() {
   );
 
   const isInMatch =
-    session.phase === "playing" || session.phase === "finished";
+    session.phase === "playing" ||
+    session.phase === "grace_pause" ||
+    session.phase === "finished";
   const interactive =
     session.phase === "playing" &&
     !session.botThinking &&
@@ -117,7 +120,9 @@ export function App() {
 
             {session.phase === "starting" && (
               <div className={styles.statusPill} role="status">
-                Initializing Capture Go engine…
+                {session.mode === "remote"
+                  ? "Connecting to room…"
+                  : "Initializing Capture Go engine…"}
               </div>
             )}
             {session.phase === "setup" && (
@@ -132,13 +137,26 @@ export function App() {
           </div>
 
           <div className={styles.railColumn}>
+            {session.mode === "remote" && session.room && (
+              <RoomBanner
+                phase={session.phase}
+                room={session.room}
+                onCancel={() => {
+                  sessionStore.returnToSetup();
+                }}
+              />
+            )}
+
             {isInMatch ? (
               <MatchHud
+                mode={session.mode}
+                phase={session.phase}
                 snapshot={session.snapshot}
                 playerColor={session.playerColor}
                 difficulty={session.difficulty}
                 clocks={session.clocks}
                 botThinking={session.botThinking}
+                room={session.room}
                 error={session.error}
                 onPass={() => {
                   sessionStore.pass();
@@ -156,7 +174,7 @@ export function App() {
                   sessionStore.clearError();
                 }}
               />
-            ) : (
+            ) : session.phase === "waiting" ? null : (
               <SetupPanel
                 selectedPresetId={session.selectedPresetId}
                 draftConfig={session.draftConfig}
@@ -177,6 +195,9 @@ export function App() {
                 }}
                 onStartMatch={() => {
                   sessionStore.startMatch();
+                }}
+                onCreateRoom={() => {
+                  sessionStore.createRoom();
                 }}
                 onClearError={() => {
                   sessionStore.clearError();

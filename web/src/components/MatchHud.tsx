@@ -1,16 +1,24 @@
 import { useState } from "react";
 import type { EndReason, GameSnapshot } from "../protocol/snapshot.ts";
 import type { Color, Difficulty } from "../protocol/types.ts";
+import type {
+  RemoteRoomInfo,
+  SessionMode,
+  SessionPhase,
+} from "../session/GameSessionStore.ts";
 import type { ClockState } from "../session/transport.ts";
 import { cx } from "../styles/cx.ts";
 import styles from "./MatchHud.module.css";
 
 export interface MatchHudProps {
+  readonly mode: SessionMode;
+  readonly phase: SessionPhase;
   readonly snapshot: GameSnapshot;
   readonly playerColor: Color;
   readonly difficulty: Difficulty;
   readonly clocks: ClockState | null;
   readonly botThinking: boolean;
+  readonly room: RemoteRoomInfo | null;
   readonly error: string | null;
   readonly onPass: () => void;
   readonly onResign: () => void;
@@ -64,11 +72,14 @@ function formatEndSummary(
 }
 
 export function MatchHud({
+  mode,
+  phase,
   snapshot,
   playerColor,
   difficulty,
   clocks,
   botThinking,
+  room,
   error,
   onPass,
   onResign,
@@ -78,22 +89,40 @@ export function MatchHud({
 }: MatchHudProps) {
   const [confirmingResign, setConfirmingResign] = useState(false);
 
-  const botColor: Color = playerColor === "black" ? "white" : "black";
+  const oppColor: Color = playerColor === "black" ? "white" : "black";
   const isFinished = snapshot.status === "finished";
-  const isHumanTurn = !isFinished && !botThinking && snapshot.turn === playerColor;
+  const isPaused = phase === "grace_pause";
+  const isHumanTurn =
+    !isFinished && !isPaused && !botThinking && snapshot.turn === playerColor;
   const opponentPassed =
     !isFinished &&
+    !isPaused &&
     snapshot.consecutivePasses === 1 &&
     snapshot.turn === playerColor;
 
   const players: readonly {
     readonly color: Color;
     readonly name: string;
-    readonly isBot: boolean;
+    readonly isOpponent: boolean;
   }[] = [
-    { color: botColor, name: `${capitalize(difficulty)} Bot`, isBot: true },
-    { color: playerColor, name: "You", isBot: false },
+    {
+      color: oppColor,
+      name:
+        mode === "remote" ? "Opponent" : `${capitalize(difficulty)} Bot`,
+      isOpponent: true,
+    },
+    { color: playerColor, name: "You", isOpponent: false },
   ];
+
+  const rematchLabel =
+    mode === "remote" && room
+      ? room.yourRematchReady
+        ? "Waiting for Opponent…"
+        : room.opponentRematchReady
+          ? "Accept Rematch"
+          : "Rematch"
+      : "Rematch";
+  const rematchDisabled = mode === "remote" && Boolean(room?.yourRematchReady);
 
   const outcomeTitle = !isFinished
     ? ""
@@ -150,16 +179,17 @@ export function MatchHud({
             <button
               type="button"
               className={styles.primaryBtn}
+              disabled={rematchDisabled}
               onClick={onRematch}
             >
-              Rematch
+              {rematchLabel}
             </button>
             <button
               type="button"
               className={styles.secondaryBtn}
               onClick={onReturnToSetup}
             >
-              Change Format
+              {mode === "remote" ? "Leave Room" : "Change Format"}
             </button>
           </div>
         </div>
@@ -202,11 +232,16 @@ export function MatchHud({
                   <div className={styles.nameBlock}>
                     <span className={styles.playerName}>{p.name}</span>
                     <span className={styles.playerSub}>
-                      {p.isBot && botThinking
+                      {p.isOpponent && mode === "local" && botThinking
                         ? "Thinking…"
-                        : isActive
-                          ? "To play"
-                          : capitalize(p.color)}
+                        : p.isOpponent &&
+                            mode === "remote" &&
+                            room &&
+                            !room.opponentConnected
+                          ? "Disconnected"
+                          : isActive && !isPaused
+                            ? "To play"
+                            : capitalize(p.color)}
                     </span>
                   </div>
                 </div>
@@ -304,7 +339,7 @@ export function MatchHud({
               onReturnToSetup();
             }}
           >
-            Back to Setup
+            {mode === "remote" ? "Leave Room" : "Back to Setup"}
           </button>
         </div>
       )}

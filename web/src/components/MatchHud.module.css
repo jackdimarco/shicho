@@ -281,8 +281,13 @@
   color: var(--accent-ink);
 }
 
-.primaryBtn:hover {
+.primaryBtn:hover:not(:disabled) {
   background-color: var(--accent-hover);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .secondaryBtn {

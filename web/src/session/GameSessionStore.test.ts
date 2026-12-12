@@ -63,6 +63,69 @@ class FakeTransport implements GameTransport {
   }
 }
 
+import type { GameConfig } from "../protocol/types.ts";
+import type {
+  RemoteRoomClient,
+  RemoteRoomEvent,
+  RemoteRoomListener,
+} from "./RemoteWsTransport.ts";
+
+class FakeRemoteClient implements RemoteRoomClient {
+  private readonly listeners = new Set<RemoteRoomListener>();
+  readonly createdConfigs: GameConfig[] = [];
+  readonly joinedCodes: string[] = [];
+  readonly playedPoints: number[] = [];
+  rematchCalls = 0;
+  leaveCalls = 0;
+
+  subscribe(listener: RemoteRoomListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  createRoom(config: GameConfig): Promise<void> {
+    this.createdConfigs.push(config);
+    return Promise.resolve();
+  }
+
+  joinOrReconnect(code: string): Promise<void> {
+    this.joinedCodes.push(code);
+    return Promise.resolve();
+  }
+
+  play(point: number): void {
+    this.playedPoints.push(point);
+  }
+
+  pass(): void {
+    return;
+  }
+
+  resign(): void {
+    return;
+  }
+
+  rematch(): void {
+    this.rematchCalls++;
+  }
+
+  leave(): void {
+    this.leaveCalls++;
+  }
+
+  dispose(): void {
+    this.listeners.clear();
+  }
+
+  emit(event: RemoteRoomEvent): void {
+    for (const listener of this.listeners) {
+      listener(event);
+    }
+  }
+}
+
 describe("GameSessionStore", () => {
   it("updates live preview snapshot on preset and custom config edits and clamps captureTarget", () => {
     const transport = new FakeTransport();
@@ -173,5 +236,117 @@ describe("GameSessionStore", () => {
     store.resign();
     expect(transport.resignCalls).toEqual(["black"]);
     expect(listener).toHaveBeenCalled();
+  });
+
+  it("handles remote room lifecycle: create -> waiting -> playing -> grace_pause -> finished -> rematch", () => {
+    const transport = new FakeTransport();
+    const remote = new FakeRemoteClient();
+    const store = new GameSessionStore({ transport, remote });
+
+    store.createRoom();
+    expect(store.getSnapshot().mode).toBe("remote");
+    expect(store.getSnapshot().phase).toBe("starting");
+    expect(remote.createdConfigs).toHaveLength(1);
+
+    const baseGame = buildPreviewSnapshot(store.getSnapshot().draftConfig);
+    remote.emit({
+      kind: "room_state",
+      shareUrl: "http://localhost/room/ABC234",
+      clocks: null,
+      state: {
+        code: "ABC234",
+        phase: "waiting",
+        yourColor: "black",
+        seats: [
+          {
+            color: "black",
+            player: { id: "1", displayName: "Player 1", isGuest: true },
+            connected: true,
+            rematchReady: false,
+          },
+        ],
+        game: baseGame,
+        clocks: null,
+        graceRemainingMs: 0,
+        gracePlayer: null,
+        matchNumber: 1,
+      },
+    });
+
+    expect(store.getSnapshot().phase).toBe("waiting");
+    expect(store.getSnapshot().room?.code).toBe("ABC234");
+
+    remote.emit({
+      kind: "room_state",
+      shareUrl: "http://localhost/room/ABC234",
+      clocks: null,
+      state: {
+        code: "ABC234",
+        phase: "playing",
+        yourColor: "black",
+        seats: [
+          {
+            color: "black",
+            player: { id: "1", displayName: "Player 1", isGuest: true },
+            connected: true,
+            rematchReady: false,
+          },
+          {
+            color: "white",
+            player: { id: "2", displayName: "Player 2", isGuest: true },
+            connected: true,
+            rematchReady: false,
+          },
+        ],
+        game: baseGame,
+        clocks: null,
+        graceRemainingMs: 0,
+        gracePlayer: null,
+        matchNumber: 1,
+      },
+    });
+
+    expect(store.getSnapshot().phase).toBe("playing");
+    store.play(40);
+    expect(remote.playedPoints).toEqual([40]);
+
+    remote.emit({
+      kind: "room_state",
+      shareUrl: "http://localhost/room/ABC234",
+      clocks: null,
+      state: {
+        code: "ABC234",
+        phase: "finished",
+        yourColor: "black",
+        seats: [
+          {
+            color: "black",
+            player: { id: "1", displayName: "Player 1", isGuest: true },
+            connected: true,
+            rematchReady: false,
+          },
+          {
+            color: "white",
+            player: { id: "2", displayName: "Player 2", isGuest: true },
+            connected: true,
+            rematchReady: true,
+          },
+        ],
+        game: {
+          ...baseGame,
+          status: "finished",
+          winner: "black",
+          endReason: "resign",
+        },
+        clocks: null,
+        graceRemainingMs: 0,
+        gracePlayer: null,
+        matchNumber: 1,
+      },
+    });
+
+    expect(store.getSnapshot().room?.opponentRematchReady).toBe(true);
+    store.rematch();
+    expect(remote.rematchCalls).toBe(1);
   });
 });

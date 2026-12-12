@@ -227,6 +227,12 @@
   line-height: 1.4;
 }
 
+.ctaStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .startBtn {
   width: 100%;
   padding: var(--space-3) var(--space-4);
@@ -251,4 +257,30 @@
 .startBtn:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.friendBtn {
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.friendBtn:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.friendBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

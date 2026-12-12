@@ -23,6 +23,7 @@ export interface SetupPanelProps {
   readonly onUpdateCustom: (patch: CustomConfigPatch) => void;
   readonly onSetDifficulty: (difficulty: Difficulty) => void;
   readonly onStartMatch: () => void;
+  readonly onCreateRoom: () => void;
   readonly onClearError: () => void;
 }
 
@@ -83,6 +84,7 @@ export function SetupPanel({
   onUpdateCustom,
   onSetDifficulty,
   onStartMatch,
+  onCreateRoom,
   onClearError,
 }: SetupPanelProps) {
   const isCustom = selectedPresetId === "custom";
@@ -368,14 +370,24 @@ export function SetupPanel({
         {activeDiff && <p className={styles.diffNote}>{activeDiff.note}</p>}
       </section>
 
-      <button
-        type="button"
-        className={styles.startBtn}
-        disabled={starting}
-        onClick={onStartMatch}
-      >
-        {starting ? "Starting Engine…" : "Start Match"}
-      </button>
+      <div className={styles.ctaStack}>
+        <button
+          type="button"
+          className={styles.startBtn}
+          disabled={starting}
+          onClick={onStartMatch}
+        >
+          {starting ? "Starting…" : "Play vs. Bot"}
+        </button>
+        <button
+          type="button"
+          className={styles.friendBtn}
+          disabled={starting}
+          onClick={onCreateRoom}
+        >
+          Play a Friend (Share Link)
+        </button>
+      </div>
     </aside>
   );
 }

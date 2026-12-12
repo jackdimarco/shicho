@@ -1,3 +1,4 @@
+import type { RoomState } from "../protocol/room.ts";
 import {
   type BotMoveMeta,
   buildPreviewSnapshot,
@@ -14,13 +15,35 @@ import {
   type Opening,
   type TimeControl,
 } from "../protocol/types.ts";
+import type { RemoteRoomClient, RemoteRoomEvent } from "./RemoteWsTransport.ts";
 import type { ClockState, GameTransport, MatchEvent } from "./transport.ts";
 
-export type SessionPhase = "setup" | "starting" | "playing" | "finished";
+export type SessionMode = "local" | "remote";
+
+export type SessionPhase =
+  | "setup"
+  | "starting"
+  | "waiting"
+  | "playing"
+  | "grace_pause"
+  | "finished";
 
 export type SoundCue = "place" | "capture" | "pass" | "win" | "lose" | "draw";
 
+export interface RemoteRoomInfo {
+  readonly code: string;
+  readonly shareUrl: string;
+  readonly matchNumber: number;
+  readonly reconnecting: boolean;
+  readonly gracePlayer: Color | null;
+  readonly graceRemainingMs: number;
+  readonly opponentConnected: boolean;
+  readonly yourRematchReady: boolean;
+  readonly opponentRematchReady: boolean;
+}
+
 export interface SessionState {
+  readonly mode: SessionMode;
   readonly phase: SessionPhase;
   readonly selectedPresetId: string;
   readonly draftConfig: GameConfig;
@@ -30,6 +53,7 @@ export interface SessionState {
   readonly clocks: ClockState | null;
   readonly botThinking: boolean;
   readonly lastBotMove: BotMoveMeta | null;
+  readonly room: RemoteRoomInfo | null;
   readonly error: string | null;
 }
 
@@ -67,28 +91,52 @@ function clampCaptureTarget(boardSize: BoardSize, target: number): number {
   return Math.max(1, Math.min(max, Math.round(target)));
 }
 
+function resetBrowserPathToRoot(): void {
+  if (typeof window !== "undefined" && window.location.pathname !== "/") {
+    window.history.replaceState(null, "", "/");
+  }
+}
+
+function roomPhaseToSessionPhase(phase: RoomState["phase"]): SessionPhase {
+  switch (phase) {
+    case "waiting":
+      return "waiting";
+    case "grace_pause":
+      return "grace_pause";
+    case "finished":
+      return "finished";
+    default:
+      return "playing";
+  }
+}
+
 export interface GameSessionStoreOptions {
   readonly transport: GameTransport;
+  readonly remote?: RemoteRoomClient;
   readonly randomFn?: () => number;
 }
 
 export class GameSessionStore {
   private readonly transport: GameTransport;
+  private readonly remote: RemoteRoomClient | null;
   private readonly randomFn: () => number;
   private readonly listeners = new Set<Listener>();
   private readonly soundListeners = new Set<SoundListener>();
   private readonly unsubscribeTransport: () => void;
+  private readonly unsubscribeRemote: (() => void) | null;
 
   private state: SessionState;
 
   constructor(options: GameSessionStoreOptions) {
     this.transport = options.transport;
+    this.remote = options.remote ?? null;
     this.randomFn = options.randomFn ?? Math.random;
 
     const initialPreset = DEFAULT_PRESETS[0];
     const initialConfig = initialPreset ? initialPreset.config : FALLBACK_CONFIG;
 
     this.state = {
+      mode: "local",
       phase: "setup",
       selectedPresetId: initialPreset ? initialPreset.id : "standard-9",
       draftConfig: initialConfig,
@@ -98,12 +146,18 @@ export class GameSessionStore {
       clocks: null,
       botThinking: false,
       lastBotMove: null,
+      room: null,
       error: null,
     };
 
     this.unsubscribeTransport = this.transport.subscribe((event) => {
       this.handleTransportEvent(event);
     });
+    this.unsubscribeRemote = this.remote
+      ? this.remote.subscribe((event) => {
+          this.handleRemoteEvent(event);
+        })
+      : null;
   }
 
   getSnapshot = (): SessionState => this.state;
@@ -182,11 +236,13 @@ export class GameSessionStore {
   }
 
   startMatch(): void {
+    this.remote?.leave();
     const config = this.state.draftConfig;
     const playerColor = resolvePlayerColor(config.hostColor, this.randomFn);
 
     this.setState({
       ...this.state,
+      mode: "local",
       phase: "starting",
       playerColor,
       snapshot: buildPreviewSnapshot(config),
@@ -200,6 +256,7 @@ export class GameSessionStore {
           : null,
       botThinking: false,
       lastBotMove: null,
+      room: null,
       error: null,
     });
 
@@ -210,7 +267,51 @@ export class GameSessionStore {
     });
   }
 
+  createRoom(): void {
+    if (!this.remote) {
+      return;
+    }
+    this.transport.stop();
+    const config = this.state.draftConfig;
+    this.setState({
+      ...this.state,
+      mode: "remote",
+      phase: "starting",
+      snapshot: buildPreviewSnapshot(config),
+      clocks: null,
+      botThinking: false,
+      lastBotMove: null,
+      room: null,
+      error: null,
+    });
+    void this.remote.createRoom(config);
+  }
+
+  joinRoom(code: string): void {
+    if (!this.remote) {
+      return;
+    }
+    this.transport.stop();
+    this.setState({
+      ...this.state,
+      mode: "remote",
+      phase: "starting",
+      clocks: null,
+      botThinking: false,
+      lastBotMove: null,
+      room: null,
+      error: null,
+    });
+    void this.remote.joinOrReconnect(code);
+  }
+
   rematch(): void {
+    if (this.state.mode === "remote") {
+      if (this.state.phase === "finished") {
+        this.remote?.rematch();
+      }
+      return;
+    }
     this.startMatch();
   }
 
@@ -224,6 +325,10 @@ export class GameSessionStore {
     if (this.state.snapshot.illegalEmpty[point] !== undefined) {
       return;
     }
+    if (this.state.mode === "remote") {
+      this.remote?.play(point);
+      return;
+    }
     void this.transport.play(point);
   }
 
@@ -231,11 +336,19 @@ export class GameSessionStore {
     if (!this.canHumanAct()) {
       return;
     }
+    if (this.state.mode === "remote") {
+      this.remote?.pass();
+      return;
+    }
     void this.transport.pass();
   }
 
   resign(): void {
-    if (this.state.phase !== "playing") {
+    if (this.state.phase !== "playing" && this.state.phase !== "grace_pause") {
+      return;
+    }
+    if (this.state.mode === "remote") {
+      this.remote?.resign();
       return;
     }
     void this.transport.resign(this.state.playerColor);
@@ -243,13 +356,17 @@ export class GameSessionStore {
 
   returnToSetup(): void {
     this.transport.stop();
+    this.remote?.leave();
+    resetBrowserPathToRoot();
     this.setState({
       ...this.state,
+      mode: "local",
       phase: "setup",
       snapshot: buildPreviewSnapshot(this.state.draftConfig),
       clocks: null,
       botThinking: false,
       lastBotMove: null,
+      room: null,
       error: null,
     });
   }
@@ -263,7 +380,9 @@ export class GameSessionStore {
 
   dispose(): void {
     this.unsubscribeTransport();
+    this.unsubscribeRemote?.();
     this.transport.dispose();
+    this.remote?.dispose();
     this.listeners.clear();
     this.soundListeners.clear();
   }
@@ -278,7 +397,7 @@ export class GameSessionStore {
   }
 
   private handleTransportEvent(event: MatchEvent): void {
-    if (this.state.phase === "setup") {
+    if (this.state.mode !== "local" || this.state.phase === "setup") {
       return;
     }
 
@@ -313,13 +432,101 @@ export class GameSessionStore {
           error: null,
         });
 
-        this.emitSoundCues(prev, nextSnap);
+        this.emitSoundCues(prev, nextSnap, prev.playerColor);
         return;
       }
     }
   }
 
-  private emitSoundCues(prev: SessionState, nextSnap: GameSnapshot): void {
+  private handleRemoteEvent(event: RemoteRoomEvent): void {
+    if (this.state.mode !== "remote" || this.state.phase === "setup") {
+      return;
+    }
+
+    switch (event.kind) {
+      case "reconnecting":
+        if (this.state.room && this.state.room.reconnecting !== event.reconnecting) {
+          this.setState({
+            ...this.state,
+            room: { ...this.state.room, reconnecting: event.reconnecting },
+          });
+        }
+        return;
+
+      case "expired":
+        resetBrowserPathToRoot();
+        this.setState({
+          ...this.state,
+          mode: "local",
+          phase: "setup",
+          snapshot: buildPreviewSnapshot(this.state.draftConfig),
+          clocks: null,
+          room: null,
+          error: "Room expired due to inactivity.",
+        });
+        return;
+
+      case "error":
+        if (this.state.phase === "starting") {
+          resetBrowserPathToRoot();
+          this.setState({
+            ...this.state,
+            mode: "local",
+            phase: "setup",
+            snapshot: buildPreviewSnapshot(this.state.draftConfig),
+            clocks: null,
+            room: null,
+            error: event.message,
+          });
+        } else {
+          this.setState({ ...this.state, error: event.message });
+        }
+        return;
+
+      case "room_state": {
+        const prev = this.state;
+        const st = event.state;
+        const yourSeat = st.seats.find((s) => s.color === st.yourColor);
+        const oppSeat = st.seats.find((s) => s.color !== st.yourColor);
+
+        const nextPhase = roomPhaseToSessionPhase(st.phase);
+        const nextRoom: RemoteRoomInfo = {
+          code: st.code,
+          shareUrl: event.shareUrl,
+          matchNumber: st.matchNumber,
+          reconnecting: false,
+          gracePlayer: st.gracePlayer,
+          graceRemainingMs: st.graceRemainingMs,
+          opponentConnected: oppSeat?.connected ?? false,
+          yourRematchReady: yourSeat?.rematchReady ?? false,
+          opponentRematchReady: oppSeat?.rematchReady ?? false,
+        };
+
+        this.setState({
+          ...prev,
+          phase: nextPhase,
+          playerColor: st.yourColor,
+          snapshot: st.game,
+          clocks: event.clocks,
+          room: nextRoom,
+          error: null,
+        });
+
+        const sameMatch =
+          prev.room !== null && prev.room.matchNumber === st.matchNumber;
+        if (sameMatch) {
+          this.emitSoundCues(prev, st.game, st.yourColor);
+        }
+        return;
+      }
+    }
+  }
+
+  private emitSoundCues(
+    prev: SessionState,
+    nextSnap: GameSnapshot,
+    playerColor: Color,
+  ): void {
     const moveAdvanced =
       prev.phase !== "starting" && nextSnap.moveCount > prev.snapshot.moveCount;
 
@@ -336,7 +543,7 @@ export class GameSessionStore {
     if (prev.phase !== "finished" && nextSnap.status === "finished") {
       if (!nextSnap.winner) {
         this.emitSound("draw");
-      } else if (nextSnap.winner === this.state.playerColor) {
+      } else if (nextSnap.winner === playerColor) {
         this.emitSound("win");
       } else {
         this.emitSound("lose");
