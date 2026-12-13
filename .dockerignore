@@ -1,0 +1,11 @@
+.git
+.github
+bin
+scripts
+protocol
+web/node_modules
+web/dist
+web/public/shicho.wasm
+web/public/wasm_exec.js
+*.exe
+*.log

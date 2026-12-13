@@ -241,3 +241,18 @@ func TestServerHTTPErrorsAndSPAFallback(t *testing.T) {
 		t.Fatalf("unknown API status = %d, want 404", apiMissing.StatusCode)
 	}
 }
+
+func TestResolveListenAddr(t *testing.T) {
+	if got := resolveListenAddr("127.0.0.1:9000", "3000"); got != "127.0.0.1:9000" {
+		t.Fatalf("explicit SHICHO_ADDR = %q, want 127.0.0.1:9000", got)
+	}
+	if got := resolveListenAddr("", "3000"); got != ":3000" {
+		t.Fatalf("PORT fallback = %q, want :3000", got)
+	}
+	if got := resolveListenAddr("", ":4000"); got != ":4000" {
+		t.Fatalf("colon PORT = %q, want :4000", got)
+	}
+	if got := resolveListenAddr("", ""); got != ":8080" {
+		t.Fatalf("default addr = %q, want :8080", got)
+	}
+}

@@ -226,6 +226,19 @@ func newSPAHandler(staticDir string) http.Handler {
 	})
 }
 
+func resolveListenAddr(shichoAddr, port string) string {
+	if addr := strings.TrimSpace(shichoAddr); addr != "" {
+		return addr
+	}
+	if p := strings.TrimSpace(port); p != "" {
+		if strings.HasPrefix(p, ":") {
+			return p
+		}
+		return ":" + p
+	}
+	return ":8080"
+}
+
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

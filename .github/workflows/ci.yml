@@ -41,3 +41,18 @@ jobs:
           npm run lint
           npm run test
           npm run build
+
+      - name: Docker image build & smoke test
+        run: |
+          docker build -t shicho:ci .
+          docker run -d --name shicho-ci -p 18080:8080 shicho:ci
+          trap 'docker rm -f shicho-ci' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/healthz >/dev/null; then
+              break
+            fi
+            sleep 0.25
+          done
+          curl -fsS http://127.0.0.1:18080/healthz | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:18080/room/ABC123 | grep -qi '<div id="root">'
+          curl -fsSI http://127.0.0.1:18080/shicho.wasm | grep -qi 'application/wasm'

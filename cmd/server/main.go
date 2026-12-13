@@ -14,10 +14,7 @@ import (
 )
 
 func main() {
-	addr := os.Getenv("SHICHO_ADDR")
-	if addr == "" {
-		addr = ":8080"
-	}
+	addr := resolveListenAddr(os.Getenv("SHICHO_ADDR"), os.Getenv("PORT"))
 
 	var allowedOrigins []string
 	if raw := strings.TrimSpace(os.Getenv("SHICHO_ALLOWED_ORIGINS")); raw != "" {
