@@ -1,4 +1,4 @@
-export type ThemeId = "kintsugi" | "porcelain" | "goban";
+export type ThemeId = "vermilion" | "jade" | "kintsugi";
 
 export interface Preferences {
   readonly theme: ThemeId;
@@ -12,20 +12,16 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-const STORAGE_KEY = "shicho.preferences.v1";
+const STORAGE_KEY = "shicho.preferences.v2";
 
 const DEFAULT_PREFERENCES: Preferences = {
-  theme: "kintsugi",
+  theme: "vermilion",
   showCoords: false,
   showHoverHints: true,
   soundEnabled: true,
 };
 
 type Listener = () => void;
-
-function isThemeId(value: unknown): value is ThemeId {
-  return value === "kintsugi" || value === "porcelain" || value === "goban";
-}
 
 function getBrowserStorage(): StorageLike | null {
   try {
@@ -43,17 +39,15 @@ function loadPreferences(storage: StorageLike | null): Preferences {
     return DEFAULT_PREFERENCES;
   }
   try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return DEFAULT_PREFERENCES;
-    }
+    const current = storage.getItem(STORAGE_KEY);
+    const raw = current ?? storage.getItem("shicho.preferences.v1");
+    if (!raw) return DEFAULT_PREFERENCES;
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
-      return DEFAULT_PREFERENCES;
-    }
+    if (typeof parsed !== "object" || parsed === null) return DEFAULT_PREFERENCES;
     const obj = parsed as Record<string, unknown>;
+    const theme = current && obj["theme"];
     return {
-      theme: isThemeId(obj["theme"]) ? obj["theme"] : DEFAULT_PREFERENCES.theme,
+      theme: theme === "jade" || theme === "kintsugi" ? theme : "vermilion",
       showCoords:
         typeof obj["showCoords"] === "boolean"
           ? obj["showCoords"]

@@ -7,7 +7,6 @@ import {
   type IllegalReason,
 } from "../protocol/snapshot.ts";
 import type { Color } from "../protocol/types.ts";
-import { cx } from "../styles/cx.ts";
 import {
   formatCoordLabel,
   GO_COLUMNS,
@@ -92,7 +91,6 @@ export function BoardSvg({
 
   const blackGradId = `shicho-black-${uid}`;
   const whiteGradId = `shicho-white-${uid}`;
-  const boardGradId = `shicho-board-${uid}`;
   const shadowFilterId = `shicho-shadow-${uid}`;
 
   const lastMove = snapshot.lastMove;
@@ -105,7 +103,7 @@ export function BoardSvg({
   return (
     <div className={styles.frame}>
       <svg
-        className={cx(styles.svg, interactive && styles.interactive)}
+        className={styles.svg}
         viewBox={`0 0 ${String(total)} ${String(total)}`}
         role="grid"
         aria-label={`${String(size)} by ${String(size)} Capture Go board`}
@@ -119,11 +117,6 @@ export function BoardSvg({
         }}
       >
         <defs>
-          <radialGradient id={boardGradId} cx="46%" cy="38%" r="72%">
-            <stop offset="0%" stopColor="var(--board-bg)" />
-            <stop offset="100%" stopColor="var(--board-bg-edge)" />
-          </radialGradient>
-
           <radialGradient id={blackGradId} cx="34%" cy="29%" r="68%">
             <stop offset="0%" stopColor="var(--stone-black-top)" />
             <stop offset="100%" stopColor="var(--stone-black-base)" />
@@ -151,34 +144,11 @@ export function BoardSvg({
           </filter>
         </defs>
 
-        <rect
-          x="1"
-          y="1"
-          width={total - 2}
-          height={total - 2}
-          rx="10"
-          fill={`url(#${boardGradId})`}
-          stroke="var(--board-border)"
-          strokeWidth="1.4"
-        />
-
-        <rect
-          x="6"
-          y="6"
-          width={total - 12}
-          height={total - 12}
-          rx="7"
-          fill="none"
-          stroke="var(--board-grid)"
-          strokeOpacity="0.32"
-          strokeWidth="0.7"
-        />
-
         <g shapeRendering="geometricPrecision">
           {Array.from({ length: size }, (_, i) => {
             const offset = pad + i * CELL;
             const isEdge = i === 0 || i === size - 1;
-            const width = isEdge ? 1.55 : 1.05;
+            const width = isEdge ? 1.35 : 0.95;
             return (
               <g key={i}>
                 <line
@@ -213,7 +183,7 @@ export function BoardSvg({
         </g>
 
         {showCoords && (
-          <g className={styles.coords} aria-hidden="true">
+          <g className={styles.coords} data-size={size} aria-hidden="true">
             {Array.from({ length: size }, (_, i) => {
               const x = pad + i * CELL;
               const y = pad + i * CELL;
@@ -444,8 +414,8 @@ export function BoardSvg({
                       : styles.hitStatic
                 }
                 aria-label={`${coord} ${stateDesc}`}
-                onPointerEnter={() => {
-                  if (interactive) {
+                onPointerEnter={(event) => {
+                  if (interactive && event.pointerType !== "touch") {
                     setHoveredPoint(pt);
                   }
                 }}

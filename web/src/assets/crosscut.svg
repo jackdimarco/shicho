@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" color="#ad3821" fill="#25211d">
+  <rect width="16" height="16" rx="3.5" fill="#fffcf4"/>
+  <g id="crosscut">
+    <path fill="currentColor" fill-rule="evenodd" d="M7.25 7.25H4.25A3 3 0 1 1 7.25 4.25ZM2.75 4.25a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1 -3 0Z"/>
+    <path d="M8.75 7.25V4.25A3 3 0 1 1 11.75 7.25Z"/>
+    <g transform="rotate(180 8 8)">
+      <path fill="currentColor" fill-rule="evenodd" d="M7.25 7.25H4.25A3 3 0 1 1 7.25 4.25ZM2.75 4.25a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1 -3 0Z"/>
+      <path d="M8.75 7.25V4.25A3 3 0 1 1 11.75 7.25Z"/>
+    </g>
+  </g>
+</svg>
