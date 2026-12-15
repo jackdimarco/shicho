@@ -27,7 +27,7 @@ try {
     if ($hasGcc) {
       go test -race -count=1 ./cmd/... ./internal/...
     } else {
-      Write-Host "    (note: gcc not on PATH; running without -race locally — Linux CI enforces -race)" -ForegroundColor Yellow
+      Write-Host "    (note: gcc not on PATH; running without -race locally, Linux CI enforces -race)" -ForegroundColor Yellow
       go test -count=1 ./cmd/... ./internal/...
     }
   }

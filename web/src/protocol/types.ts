@@ -158,11 +158,11 @@ export function validateGameConfig(raw: unknown): ValidationResult<GameConfig> {
 
 export const DEFAULT_PRESETS = [
   {
-    id: "micro-5",
-    name: "Micro 5x5",
-    description: "5x5 · First capture wins · Quickest way to learn liberties",
+    id: "starter-7",
+    name: "Starter 7x7",
+    description: "7x7 · First capture wins · Approachable introduction to Capture Go",
     config: {
-      boardSize: 5,
+      boardSize: 7,
       captureTarget: 1,
       opening: "empty",
       timeControl: { kind: "unlimited" },

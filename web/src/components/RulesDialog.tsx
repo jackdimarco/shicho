@@ -115,10 +115,10 @@ export function RulesDialog() {
             <div>
               <h3>Liberties &amp; capturing</h3>
               <p>
-                Every stone—and every orthogonally connected chain—relies on
-                adjacent empty intersections called <strong>liberties</strong>{" "}
-                (diagonals do not connect). Fill an opponent group’s last
-                liberty to capture and remove every stone in that group.
+                Every stone (and every orthogonally connected chain) relies on
+                adjacent empty intersections called <strong>liberties</strong>.
+                Diagonals do not connect. Fill an opponent group’s last liberty
+                to capture and remove every stone in that group.
               </p>
             </div>
             <CaptureDiagram />
@@ -129,7 +129,7 @@ export function RulesDialog() {
               <h3>No suicide</h3>
               <p>
                 You cannot place a stone that leaves your own group with zero
-                liberties—unless that move immediately captures one or more
+                liberties, unless that move immediately captures one or more
                 opponent stones first.
               </p>
             </div>
@@ -151,7 +151,7 @@ export function RulesDialog() {
             <ul className={styles.list}>
               <li>
                 <strong>Double pass:</strong> Two consecutive passes end the
-                game—more captures wins, or equal captures draw.
+                game. More captures wins, or equal captures draw.
               </li>
               <li>
                 <strong>Cross-Cut opening:</strong> Starts with 4 alternating

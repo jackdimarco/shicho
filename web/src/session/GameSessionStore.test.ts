@@ -132,7 +132,7 @@ describe("GameSessionStore", () => {
     const store = new GameSessionStore({ transport });
 
     expect(store.getSnapshot().phase).toBe("setup");
-    expect(store.getSnapshot().snapshot.boardSize).toBe(5);
+    expect(store.getSnapshot().snapshot.boardSize).toBe(7);
 
     store.selectPreset("deep-13");
     expect(store.getSnapshot().draftConfig.boardSize).toBe(13);

@@ -175,6 +175,7 @@ export class LocalWasmTransport implements GameTransport {
   private playerColor: Color = "black";
   private botColor: Color = "white";
   private botThinking = false;
+  private humanActionPending = false;
 
   private config: GameConfig | null = null;
   private latestSnapshot: GameSnapshot | null = null;
@@ -205,10 +206,15 @@ export class LocalWasmTransport implements GameTransport {
     };
   }
 
+  preload(): void {
+    void this.client.call("warmup").catch(() => undefined);
+  }
+
   async startLocalMatch(params: StartLocalMatchParams): Promise<void> {
     const gen = ++this.matchGen;
     this.stopClock();
     this.setThinking(false);
+    this.humanActionPending = false;
     this.playerColor = params.playerColor;
     this.botColor = params.playerColor === "black" ? "white" : "black";
     this.config = params.config;
@@ -250,23 +256,24 @@ export class LocalWasmTransport implements GameTransport {
   }
 
   async play(point: number): Promise<void> {
-    if (this.botThinking) {
+    if (this.botThinking || this.humanActionPending) {
       return;
     }
     await this.applyHumanAction({ type: "play", point });
   }
 
   async pass(): Promise<void> {
-    if (this.botThinking) {
+    if (this.botThinking || this.humanActionPending) {
       return;
     }
     await this.applyHumanAction({ type: "pass" });
   }
 
   async resign(player: Color): Promise<void> {
-    const gen = this.matchGen;
+    const gen = ++this.matchGen;
     this.stopClock();
     this.setThinking(false);
+    this.humanActionPending = false;
     try {
       const resp = await this.send({ type: "resign", player });
       if (gen !== this.matchGen) {
@@ -282,6 +289,24 @@ export class LocalWasmTransport implements GameTransport {
       if (gen !== this.matchGen) {
         return;
       }
+      if (err instanceof Error && err.message.includes("already finished")) {
+        try {
+          const snapResp = await this.send({ type: "snapshot" });
+          if (gen !== this.matchGen) {
+            return;
+          }
+          this.latestSnapshot = snapResp.snapshot;
+          this.emit({
+            kind: "snapshot",
+            snapshot: snapResp.snapshot,
+            clocks: this.currentClockState(),
+          });
+          return;
+        } catch {
+          this.emitError(err);
+          return;
+        }
+      }
       this.emitError(err);
     }
   }
@@ -290,6 +315,7 @@ export class LocalWasmTransport implements GameTransport {
     this.matchGen++;
     this.stopClock();
     this.setThinking(false);
+    this.humanActionPending = false;
     this.latestSnapshot = null;
     this.config = null;
   }
@@ -302,6 +328,7 @@ export class LocalWasmTransport implements GameTransport {
   private async applyHumanAction(req: WasmRpcRequest): Promise<void> {
     const gen = this.matchGen;
     const mover = this.playerColor;
+    this.humanActionPending = true;
     try {
       const resp = await this.send(req);
       if (gen !== this.matchGen) {
@@ -309,16 +336,19 @@ export class LocalWasmTransport implements GameTransport {
       }
       this.advanceClockAfterMove(mover, resp.snapshot);
       this.latestSnapshot = resp.snapshot;
+      const startBot =
+        resp.snapshot.status === "playing" &&
+        resp.snapshot.turn === this.botColor;
+      if (startBot) {
+        this.setThinking(true);
+      }
       this.emit({
         kind: "snapshot",
         snapshot: resp.snapshot,
         clocks: this.currentClockState(),
       });
 
-      if (
-        resp.snapshot.status === "playing" &&
-        resp.snapshot.turn === this.botColor
-      ) {
+      if (startBot) {
         void this.runBotTurn(gen);
       }
     } catch (err: unknown) {
@@ -326,6 +356,10 @@ export class LocalWasmTransport implements GameTransport {
         return;
       }
       this.emitError(err);
+    } finally {
+      if (gen === this.matchGen) {
+        this.humanActionPending = false;
+      }
     }
   }
 

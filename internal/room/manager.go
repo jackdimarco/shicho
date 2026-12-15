@@ -64,6 +64,10 @@ func (m *Manager) CreateRoom(cfg protocol.GameConfig, displayName string) (JoinR
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if len(m.rooms) >= m.opts.MaxRooms {
+		return JoinResult{}, ErrServerFull
+	}
+
 	code, err := m.allocateCodeLocked()
 	if err != nil {
 		return JoinResult{}, err

@@ -186,4 +186,124 @@ describe("LocalWasmTransport", () => {
 
     expect(snapshots).toEqual([0]);
   });
+
+  it("ignores rapid duplicate play clicks while the first move is in flight", async () => {
+    let resolvePlay: ((raw: string) => void) | null = null;
+    const playPoints: number[] = [];
+    const baseSnap = buildPreviewSnapshot({
+      ...TIMED_CONFIG,
+      timeControl: { kind: "unlimited" },
+      hostColor: "black",
+    });
+
+    const client: WasmRpcClient = {
+      call(payload: string): Promise<string> {
+        const req = JSON.parse(payload) as Record<string, unknown>;
+        if (req["type"] === "new_game") {
+          return Promise.resolve(
+            JSON.stringify({ ok: true, snapshot: baseSnap }),
+          );
+        }
+        if (req["type"] === "play") {
+          playPoints.push(Number(req["point"]));
+          return new Promise<string>((resolve) => {
+            resolvePlay = resolve;
+          });
+        }
+        return Promise.resolve(
+          JSON.stringify({
+            ok: true,
+            snapshot: { ...baseSnap, moveCount: 2, turn: "black" },
+          }),
+        );
+      },
+      dispose() {
+        return;
+      },
+    };
+
+    const transport = new LocalWasmTransport({ client, minBotDelayMs: 0 });
+    await transport.startLocalMatch({
+      config: baseSnap.config,
+      difficulty: "club",
+      playerColor: "black",
+    });
+
+    const first = transport.play(12);
+    const second = transport.play(13);
+    const done = resolvePlay as ((raw: string) => void) | null;
+    if (done) {
+      done(
+        JSON.stringify({
+          ok: true,
+          snapshot: { ...baseSnap, moveCount: 1, turn: "white" },
+        }),
+      );
+    }
+    await Promise.all([first, second]);
+    transport.dispose();
+
+    expect(playPoints).toEqual([12]);
+  });
+
+  it("cancels delayed bot moves when the player resigns mid-think", async () => {
+    const baseSnap = buildPreviewSnapshot({
+      ...TIMED_CONFIG,
+      timeControl: { kind: "unlimited" },
+      hostColor: "white",
+    });
+    const resignedSnap = {
+      ...baseSnap,
+      status: "finished" as const,
+      winner: "black" as const,
+      endReason: "resign" as const,
+    };
+
+    const client: WasmRpcClient = {
+      call(payload: string): Promise<string> {
+        const req = JSON.parse(payload) as Record<string, unknown>;
+        if (req["type"] === "new_game") {
+          return Promise.resolve(
+            JSON.stringify({ ok: true, snapshot: baseSnap }),
+          );
+        }
+        if (req["type"] === "bot_move") {
+          return Promise.resolve(
+            JSON.stringify({
+              ok: true,
+              snapshot: { ...baseSnap, moveCount: 1, turn: "white" },
+            }),
+          );
+        }
+        return Promise.resolve(
+          JSON.stringify({ ok: true, snapshot: resignedSnap }),
+        );
+      },
+      dispose() {
+        return;
+      },
+    };
+
+    const transport = new LocalWasmTransport({ client, minBotDelayMs: 60 });
+    const statuses: string[] = [];
+    transport.subscribe((e) => {
+      if (e.kind === "snapshot") {
+        statuses.push(e.snapshot.status);
+      }
+    });
+
+    await transport.startLocalMatch({
+      config: baseSnap.config,
+      difficulty: "club",
+      playerColor: "white",
+    });
+    await transport.resign("white");
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 90);
+    });
+    transport.dispose();
+
+    expect(statuses[statuses.length - 1]).toBe("finished");
+    expect(statuses).toEqual(["playing", "finished"]);
+  });
 });

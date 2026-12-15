@@ -55,4 +55,5 @@ jobs:
           done
           curl -fsS http://127.0.0.1:18080/healthz | grep -q '"status":"ok"'
           curl -fsS http://127.0.0.1:18080/room/ABC123 | grep -qi '<div id="root">'
-          curl -fsSI http://127.0.0.1:18080/shicho.wasm | grep -qi 'application/wasm'
+          curl -fsSI -H 'Accept-Encoding: gzip' http://127.0.0.1:18080/shicho.wasm | grep -qi 'application/wasm'
+          curl -fsSI -H 'Accept-Encoding: gzip' http://127.0.0.1:18080/shicho.wasm | grep -qi 'content-encoding: gzip'

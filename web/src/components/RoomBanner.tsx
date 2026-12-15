@@ -71,7 +71,7 @@ export function RoomBanner({ phase, room, onCancel }: RoomBannerProps) {
   if (room.reconnecting) {
     return (
       <div className={styles.alertBanner} role="status">
-        Connection lost — reconnecting to room {room.code}…
+        Connection lost. Reconnecting to room {room.code}…
       </div>
     );
   }
@@ -80,7 +80,7 @@ export function RoomBanner({ phase, room, onCancel }: RoomBannerProps) {
     const secs = Math.max(0, Math.ceil(room.graceRemainingMs / 1000));
     return (
       <div className={styles.alertBanner} role="status">
-        Opponent disconnected — clocks paused ({secs}s grace window)
+        Opponent disconnected. Clocks paused ({secs}s grace window).
       </div>
     );
   }

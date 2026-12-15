@@ -78,10 +78,10 @@
 
 [data-theme="kintsugi"] {
   color-scheme: dark;
-  --surface-0: #111318;
-  --surface-1: #1b1e24;
-  --surface-2: #252932;
-  --border-subtle: #3f4249;
+  --surface-0: #0c0e12;
+  --surface-1: #16191f;
+  --surface-2: #20242c;
+  --border-subtle: #383c44;
   --border-strong: #887355;
   --text-primary: #fffdf7;
   --text-secondary: #e3ded5;
@@ -92,12 +92,12 @@
   --accent-soft: #382f24;
   --danger: #ff9f98;
   --danger-soft: #48232b;
-  --board-bg: #252931;
-  --board-edge: #090c12;
+  --board-bg: #1c1f26;
+  --board-edge: #07090d;
   --board-grid: #e9c583b0;
   --board-hoshi: #ffe1a0;
   --board-coord: #f3d699;
-  --board-shade: #000b;
+  --board-shade: #000c;
   --stone-black-ring: #ffffff60;
   --last-move-on-black: #f7d493;
   --last-move-on-white: #815c19;

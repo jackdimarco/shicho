@@ -28,7 +28,8 @@ RUN npm ci
 COPY web ./
 COPY --from=go-builder /out/shicho.wasm /out/wasm_exec.js ./public/
 
-RUN npm run build
+RUN npm run build \
+  && node -e 'const fs=require("fs"),path=require("path"),zlib=require("zlib");const exts=new Set([".wasm",".js",".css",".svg"]);const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(exts.has(path.extname(e.name)))fs.writeFileSync(p+".gz",zlib.gzipSync(fs.readFileSync(p),{level:9}));}};walk("dist");'
 
 FROM gcr.io/distroless/static-debian12:nonroot
 

@@ -90,7 +90,7 @@ self.addEventListener("message", (event: MessageEvent<WorkerRequest>) => {
   const { id, payload } = event.data;
   void ensureReady()
     .then((bridge) => {
-      const raw = bridge.dispatch(payload);
+      const raw = payload === "warmup" ? "{}" : bridge.dispatch(payload);
       const reply: WorkerResponse = { id, raw };
       self.postMessage(reply);
     })

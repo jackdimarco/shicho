@@ -256,3 +256,47 @@ func TestResolveListenAddr(t *testing.T) {
 		t.Fatalf("default addr = %q, want :8080", got)
 	}
 }
+
+func TestServerPrecompressedGzipAndRoomCap(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html>shicho</html>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shicho.wasm"), []byte("raw-wasm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shicho.wasm.gz"), []byte("gz-wasm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr := room.NewManager(room.Options{TickInterval: time.Hour, MaxRooms: 1})
+	defer mgr.Close()
+	srv := httptest.NewServer(newHandler(mgr, serverConfig{StaticDir: dir}))
+	defer srv.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/shicho.wasm", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("GET /shicho.wasm: %v", err)
+	}
+	resp.Body.Close()
+	if resp.Header.Get("Content-Encoding") != "gzip" {
+		t.Fatalf("Content-Encoding = %q, want gzip", resp.Header.Get("Content-Encoding"))
+	}
+	if !strings.Contains(resp.Header.Get("Content-Type"), "application/wasm") {
+		t.Fatalf("Content-Type = %q, want application/wasm", resp.Header.Get("Content-Type"))
+	}
+
+	first := postJSON(t, srv.URL+"/api/rooms", protocol.CreateRoomRequest{Config: smallConfig()})
+	first.Body.Close()
+	if first.StatusCode != http.StatusCreated {
+		t.Fatalf("first room status = %d, want 201", first.StatusCode)
+	}
+	second := postJSON(t, srv.URL+"/api/rooms", protocol.CreateRoomRequest{Config: smallConfig()})
+	second.Body.Close()
+	if second.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("overflow room status = %d, want 503", second.StatusCode)
+	}
+}

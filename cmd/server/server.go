@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,6 +22,8 @@ const (
 	maxHTTPBodyBytes = 16 * 1024
 	maxWSReadBytes   = 4 * 1024
 	wsWriteTimeout   = 5 * time.Second
+	wsPingInterval   = 25 * time.Second
+	wsPingTimeout    = 10 * time.Second
 )
 
 type serverConfig struct {
@@ -52,6 +55,10 @@ func newHandler(mgr *room.Manager, cfg serverConfig) http.Handler {
 		}
 		res, err := mgr.CreateRoom(req.Config, req.DisplayName)
 		if err != nil {
+			if errors.Is(err, room.ErrServerFull) {
+				writeJSON(w, http.StatusServiceUnavailable, errorEnvelope{Error: err.Error()})
+				return
+			}
 			writeJSON(w, http.StatusBadRequest, errorEnvelope{Error: err.Error()})
 			return
 		}
@@ -169,6 +176,27 @@ func handleRoomWS(w http.ResponseWriter, r *http.Request, mgr *room.Manager, all
 		}
 	}()
 
+	pingDone := make(chan struct{})
+	go func() {
+		defer close(pingDone)
+		ticker := time.NewTicker(wsPingInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pctx, pcancel := context.WithTimeout(ctx, wsPingTimeout)
+				err := conn.Ping(pctx)
+				pcancel()
+				if err != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
 	for {
 		var msg protocol.WSClientMessage
 		if err := wsjson.Read(ctx, conn, &msg); err != nil {
@@ -196,6 +224,7 @@ func handleRoomWS(w http.ResponseWriter, r *http.Request, mgr *room.Manager, all
 	cancel()
 	rm.Detach(token, att.ConnID)
 	<-writeDone
+	<-pingDone
 	_ = conn.Close(websocket.StatusNormalClosure, "")
 }
 
@@ -223,6 +252,18 @@ func newSPAHandler(staticDir string) http.Handler {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			} else if strings.HasSuffix(r.URL.Path, ".html") {
 				w.Header().Set("Cache-Control", "no-cache")
+			}
+			if !strings.HasSuffix(candidate, ".gz") && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+				gzPath := candidate + ".gz"
+				if gzInfo, gzErr := os.Stat(gzPath); gzErr == nil && !gzInfo.IsDir() {
+					if ct := mime.TypeByExtension(filepath.Ext(candidate)); ct != "" {
+						w.Header().Set("Content-Type", ct)
+					}
+					w.Header().Set("Content-Encoding", "gzip")
+					w.Header().Add("Vary", "Accept-Encoding")
+					http.ServeFile(w, r, gzPath)
+					return
+				}
 			}
 			fs.ServeHTTP(w, r)
 			return

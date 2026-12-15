@@ -75,6 +75,7 @@ type Room struct {
 	activeClock      protocol.Color
 	lastClockAt      time.Time
 	lastBroadcastAt  time.Time
+	lastActivityAt   time.Time
 	idleDeadline     time.Time
 	finishedDeadline time.Time
 	graceDeadline    time.Time
@@ -116,7 +117,8 @@ func newRoom(
 			},
 			nil,
 		},
-		idleDeadline: now.Add(opts.IdleTTL),
+		idleDeadline:   now.Add(opts.IdleTTL),
+		lastActivityAt: now,
 	}
 
 	go r.run()
@@ -288,6 +290,7 @@ func (r *Room) handleJoin(player protocol.PlayerRef) (JoinResult, error) {
 	}
 	now := r.opts.Now()
 	r.phase = protocol.RoomPhasePlaying
+	r.lastActivityAt = now
 	r.initClocks(now)
 	r.broadcastState(now)
 
@@ -314,6 +317,7 @@ func (r *Room) handleAttach(token string) (Attachment, error) {
 	s.everConnected = true
 
 	now := r.opts.Now()
+	r.lastActivityAt = now
 	if r.phase == protocol.RoomPhaseGracePause && r.allSeatsConnected() {
 		r.phase = protocol.RoomPhasePlaying
 		r.gracePlayer = ""
@@ -400,6 +404,7 @@ func (r *Room) handleMove(token string, point int, isPass bool) error {
 		return nil
 	}
 
+	r.lastActivityAt = now
 	if r.clocksStarted() {
 		if wasTicking {
 			r.addIncrement(s.color)
@@ -457,6 +462,7 @@ func (r *Room) handleRematch(token string) error {
 		r.game = g
 		r.matchNumber++
 		r.phase = protocol.RoomPhasePlaying
+		r.lastActivityAt = now
 		r.finishedDeadline = time.Time{}
 		r.gracePlayer = ""
 		r.graceDeadline = time.Time{}
@@ -497,6 +503,11 @@ func (r *Room) handleTick() (exit bool) {
 		}
 
 	case protocol.RoomPhasePlaying:
+		if now.Sub(r.lastActivityAt) >= r.opts.PlayingIdleTTL {
+			r.phase = protocol.RoomPhaseExpired
+			r.broadcastExpired()
+			return true
+		}
 		if !r.isTimed() {
 			return false
 		}

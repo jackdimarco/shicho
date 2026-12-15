@@ -33,7 +33,7 @@ export default tseslint.config(
   },
   {
     // Hard rule: keep external systems (WebSockets, Workers, timers) in src/session/
-    // and subscribe via useSyncExternalStore—never scatter useEffect in UI components.
+    // and subscribe via useSyncExternalStore; never scatter useEffect in UI components.
     files: ["src/components/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [

@@ -27,5 +27,14 @@ if (typeof window !== "undefined") {
   const initialRoomCode = parseRoomCodeFromPath(window.location.pathname);
   if (initialRoomCode) {
     sessionStore.joinRoom(initialRoomCode);
+  } else {
+    const warm = (): void => {
+      localTransport.preload();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(warm, { timeout: 2000 });
+    } else {
+      window.setTimeout(warm, 800);
+    }
   }
 }

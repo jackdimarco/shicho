@@ -345,3 +345,35 @@ func TestRoomStaleDetachIgnoredAfterFastRefresh(t *testing.T) {
 		t.Fatalf("stale detach should not pause room; phase = %q", st.Phase)
 	}
 }
+
+func TestManagerMaxRoomsAndPlayingIdleExpiry(t *testing.T) {
+	clk := newFakeClock()
+	mgr := room.NewManager(room.Options{
+		Now:            clk.Now,
+		TickInterval:   time.Hour,
+		MaxRooms:       1,
+		PlayingIdleTTL: 30 * time.Minute,
+	})
+	defer mgr.Close()
+
+	host, err := mgr.CreateRoom(testConfig(false), "Host")
+	if err != nil {
+		t.Fatalf("first CreateRoom: %v", err)
+	}
+	if _, err := mgr.CreateRoom(testConfig(false), "Overflow"); !errors.Is(err, room.ErrServerFull) {
+		t.Fatalf("second CreateRoom err = %v, want ErrServerFull", err)
+	}
+
+	if _, err := mgr.JoinRoom(host.Code, "Guest"); err != nil {
+		t.Fatalf("JoinRoom: %v", err)
+	}
+	r, _ := mgr.GetRoom(host.Code)
+
+	clk.Advance(31 * time.Minute)
+	r.Tick()
+	<-r.Done()
+
+	if mgr.Count() != 0 {
+		t.Fatalf("idle playing room was not reaped; Count = %d", mgr.Count())
+	}
+}

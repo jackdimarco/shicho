@@ -20,7 +20,8 @@
 }
 
 :global([data-theme="kintsugi"]) .frame {
-  background: var(--board-bg) url("../assets/kintsugi.jpg") center / cover;
+  background: linear-gradient(135deg, #0b0d1258, #090b1070), url("../assets/kintsugi.jpg") center / cover;
+  background-color: var(--board-bg);
 }
 
 .svg {

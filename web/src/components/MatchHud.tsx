@@ -55,9 +55,9 @@ function formatEndSummary(
     case "capture_target":
       return `${winnerLabel} reached ${String(snapshot.captureTarget)} ${snapshot.captureTarget === 1 ? "capture" : "captures"}.`;
     case "double_pass":
-      return `Double pass — ${winnerLabel} leads ${String(snapshot.captures.black)} to ${String(snapshot.captures.white)}.`;
+      return `Double pass: ${winnerLabel} leads ${String(snapshot.captures.black)} to ${String(snapshot.captures.white)}.`;
     case "draw":
-      return `Double pass — Tied at ${String(snapshot.captures.black)} captures.`;
+      return `Double pass: tied at ${String(snapshot.captures.black)} captures.`;
     case "resign": {
       const loser = snapshot.winner === "black" ? "White" : "Black";
       return `${loser} resigned.`;

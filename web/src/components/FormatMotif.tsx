@@ -23,7 +23,7 @@ const motifs: Record<PresetId, React.ReactElement> = {
   "quick-7": (
     <path d="M4 12h12a4 4 0 1 0-4-4M2 16h28a4.5 4.5 0 1 0-4.5-4.5M8 20h12a4 4 0 1 1-4 4M1 20h3" />
   ),
-  "micro-5": (
+  "starter-7": (
     <>
       {[0, 72, 144, 216, 288].map((angle) => (
         <path key={angle} transform={`rotate(${String(angle)} 19 16)`} d="M16 12Q12 6 17 2l2 2 2-2q5 4 1 10" />

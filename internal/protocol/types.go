@@ -125,11 +125,11 @@ func ValidateGameConfig(cfg GameConfig) error {
 func DefaultPresets() []FormatPreset {
 	return []FormatPreset{
 		{
-			ID:          "micro-5",
-			Name:        "Micro 5x5",
-			Description: "5x5 · First capture wins · Quickest way to learn liberties",
+			ID:          "starter-7",
+			Name:        "Starter 7x7",
+			Description: "7x7 · First capture wins · Approachable introduction to Capture Go",
 			Config: GameConfig{
-				BoardSize:     5,
+				BoardSize:     7,
 				CaptureTarget: 1,
 				Opening:       OpeningEmpty,
 				TimeControl:   TimeControl{Kind: TimeControlUnlimited},
