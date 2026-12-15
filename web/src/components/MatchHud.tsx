@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { EndReason, GameSnapshot } from "../protocol/snapshot.ts";
 import type { Color, Difficulty } from "../protocol/types.ts";
 import type {
@@ -8,6 +8,8 @@ import type {
 } from "../session/GameSessionStore.ts";
 import type { ClockState } from "../session/transport.ts";
 import { cx } from "../styles/cx.ts";
+import { Glyph } from "./Glyph.tsx";
+import { MatchFormat } from "./MatchFormat.tsx";
 import styles from "./MatchHud.module.css";
 
 export interface MatchHudProps {
@@ -87,8 +89,8 @@ export function MatchHud({
   onReturnToSetup,
   onClearError,
 }: MatchHudProps) {
-  const [confirmingResign, setConfirmingResign] = useState(false);
-
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [confirm, setConfirm] = useState<"resign" | "leave" | null>(null);
   const oppColor: Color = playerColor === "black" ? "white" : "black";
   const isFinished = snapshot.status === "finished";
   const isPaused = phase === "grace_pause";
@@ -103,15 +105,13 @@ export function MatchHud({
   const players: readonly {
     readonly color: Color;
     readonly name: string;
-    readonly isOpponent: boolean;
   }[] = [
+    { color: playerColor, name: "You" },
     {
       color: oppColor,
       name:
         mode === "remote" ? "Opponent" : `${capitalize(difficulty)} Bot`,
-      isOpponent: true,
     },
-    { color: playerColor, name: "You", isOpponent: false },
   ];
 
   const rematchLabel =
@@ -124,37 +124,33 @@ export function MatchHud({
       : "Rematch";
   const rematchDisabled = mode === "remote" && Boolean(room?.yourRematchReady);
 
-  const outcomeTitle = !isFinished
-    ? ""
-    : !snapshot.winner
-      ? "Draw"
-      : snapshot.winner === playerColor
-        ? "Victory"
-        : "Defeat";
+  const outcomeTitle = !snapshot.winner
+    ? "Draw"
+    : snapshot.winner === playerColor
+      ? "Victory"
+      : "Defeat";
 
-  const formatSpec = [
-    `${String(snapshot.boardSize)}×${String(snapshot.boardSize)}`,
-    `First to ${String(snapshot.captureTarget)}`,
-    snapshot.config.timeControl.kind === "fischer"
-      ? `${String(Math.round(snapshot.config.timeControl.baseMs / 60_000))}+${String(Math.round(snapshot.config.timeControl.incrementMs / 1_000))}`
-      : "Unlimited",
-  ].join(" · ");
+  const turn = isPaused
+    ? "Match paused"
+    : isHumanTurn
+      ? "Your turn"
+      : mode === "local"
+        ? "Bot thinking…"
+        : "Opponent’s turn";
 
   return (
     <aside className={styles.panel} aria-label="Match status and controls">
-      <div className={styles.metaRow}>
-        <span className={styles.metaSpec}>{formatSpec}</span>
-        <span className={cx(styles.moveCount, "tabular-nums")}>
-          Move {snapshot.moveCount}
-        </span>
+      <div className={styles.meta}>
+        <h1 aria-live="polite">{isFinished ? outcomeTitle : turn}</h1>
+        <span className="tabular-nums">Move {snapshot.moveCount}</span>
+        <MatchFormat config={snapshot.config} />
       </div>
 
       {error && (
-        <div className={styles.errorBanner} role="alert">
+        <div className={styles.error} role="alert">
           <span>{error}</span>
           <button
             type="button"
-            className={styles.errorDismiss}
             aria-label="Dismiss error"
             onClick={onClearError}
           >
@@ -163,113 +159,35 @@ export function MatchHud({
         </div>
       )}
 
-      {isFinished && (
-        <div
-          className={cx(
-            styles.resultCard,
-            snapshot.winner === playerColor && styles.resultWin,
-          )}
-          role="status"
-        >
-          <div className={styles.resultTitle}>{outcomeTitle}</div>
-          <p className={styles.resultDesc}>
-            {formatEndSummary(snapshot, snapshot.endReason)}
-          </p>
-          <div className={styles.resultActions}>
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              disabled={rematchDisabled}
-              onClick={onRematch}
-            >
-              {rematchLabel}
-            </button>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              onClick={onReturnToSetup}
-            >
-              {mode === "remote" ? "Leave Room" : "Change Format"}
-            </button>
-          </div>
-        </div>
-      )}
-
       <div className={styles.playerStack}>
         {players.map((p) => {
-          const captures =
-            p.color === "black"
-              ? snapshot.captures.black
-              : snapshot.captures.white;
-          const pct = Math.min(100, (captures / snapshot.captureTarget) * 100);
-          const isActive = !isFinished && snapshot.turn === p.color;
+          const captures = snapshot.captures[p.color];
+          const target = snapshot.captureTarget;
+          const pct = Math.min(100, (captures / target) * 100);
+          const active = !isFinished && !isPaused && snapshot.turn === p.color;
           const clockMs = clocks
-            ? p.color === "black"
-              ? clocks.blackMs
-              : clocks.whiteMs
+            ? p.color === "black" ? clocks.blackMs : clocks.whiteMs
             : null;
-          const lowTime = clockMs !== null && clockMs <= 15_000;
-
           return (
-            <div
-              key={p.color}
-              className={cx(
-                styles.playerCard,
-                isActive && styles.playerCardActive,
-              )}
-            >
-              <div className={styles.playerTop}>
-                <div className={styles.playerIdentity}>
-                  <span
-                    className={cx(
-                      styles.stoneDot,
-                      p.color === "black"
-                        ? styles.stoneDotBlack
-                        : styles.stoneDotWhite,
-                    )}
-                    aria-hidden="true"
-                  />
-                  <div className={styles.nameBlock}>
-                    <span className={styles.playerName}>{p.name}</span>
-                    <span className={styles.playerSub}>
-                      {p.isOpponent && mode === "local" && botThinking
-                        ? "Thinking…"
-                        : p.isOpponent &&
-                            mode === "remote" &&
-                            room &&
-                            !room.opponentConnected
-                          ? "Disconnected"
-                          : isActive && !isPaused
-                            ? "To play"
-                            : capitalize(p.color)}
-                    </span>
-                  </div>
-                </div>
-
-                {clockMs !== null && (
-                  <span
-                    className={cx(
-                      styles.clock,
-                      "tabular-nums",
-                      isActive && styles.clockActive,
-                      lowTime && styles.clockLow,
-                    )}
-                  >
-                    {formatClock(clockMs)}
-                  </span>
-                )}
+            <div key={p.color} className={cx(styles.player, active && styles.active)}>
+              <div className={styles.identity}>
+                <span className={styles.stone} role="img" aria-label={capitalize(p.color)} data-color={p.color} />
+                <strong>{p.name}</strong>
               </div>
-
-              <div className={styles.captureRow}>
-                <div className={styles.progressTrack} aria-hidden="true">
-                  <div
-                    className={styles.progressFill}
-                    style={{ width: `${String(pct)}%` }}
-                  />
-                </div>
-                <span className={cx(styles.captureCount, "tabular-nums")}>
-                  {captures} / {snapshot.captureTarget}
+              {clockMs !== null && (
+                <span className={cx(styles.clock, "tabular-nums", clockMs <= 15_000 && styles.low)}>
+                  {formatClock(clockMs)}
                 </span>
+              )}
+              <div className={cx(styles.count, "tabular-nums")}>
+                <strong>{captures}</strong> / {target} {target === 1 ? "capture" : "captures"}
+              </div>
+              <div
+                aria-hidden="true"
+                className={styles.track}
+                style={{ maskSize: target <= 12 ? `${String(100 / target)}% 100%` : "100% 100%" }}
+              >
+                <div style={{ width: `${String(pct)}%` }} />
               </div>
             </div>
           );
@@ -282,65 +200,67 @@ export function MatchHud({
         </div>
       )}
 
-      {!isFinished && (
-        <div className={styles.controls}>
-          {!confirmingResign ? (
-            <div className={styles.actionRow}>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                disabled={!isHumanTurn}
-                onClick={onPass}
-              >
-                Pass
-              </button>
-              <button
-                type="button"
-                className={styles.dangerOutlineBtn}
-                onClick={() => {
-                  setConfirmingResign(true);
-                }}
-              >
-                Resign
-              </button>
-            </div>
-          ) : (
-            <div className={styles.confirmRow}>
-              <span className={styles.confirmLabel}>Resign this match?</span>
-              <div className={styles.confirmButtons}>
-                <button
-                  type="button"
-                  className={styles.dangerBtn}
-                  onClick={() => {
-                    setConfirmingResign(false);
-                    onResign();
-                  }}
-                >
-                  Confirm
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  onClick={() => {
-                    setConfirmingResign(false);
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
+      {isFinished ? (
+        <div className={styles.result}>
+          <p>{formatEndSummary(snapshot, snapshot.endReason)}</p>
+          <div className={styles.buttons}>
+            <button type="button" className={styles.primary} disabled={rematchDisabled} onClick={onRematch}>
+              {rematchLabel}
+            </button>
+            <button type="button" onClick={onReturnToSetup}>
+              {mode === "remote" ? "Leave room" : "Change format"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.actions}>
+          <button type="button" disabled={!isHumanTurn} onClick={onPass}>Pass</button>
           <button
             type="button"
-            className={styles.quietBtn}
+            aria-label="Match options"
+            aria-haspopup="dialog"
             onClick={() => {
-              setConfirmingResign(false);
-              onReturnToSetup();
+              setConfirm(null);
+              dialog.current?.showModal();
             }}
           >
-            {mode === "remote" ? "Leave Room" : "Back to Setup"}
+            <Glyph name="more" size={22} />
           </button>
+          <dialog
+            ref={dialog}
+            aria-label="Match options"
+            onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+          >
+            <div className={styles.options}>
+              {confirm === null ? (
+                <>
+                  <h2>Match options</h2>
+                  <button type="button" onClick={() => { setConfirm("leave"); }}>
+                    {mode === "remote" ? "Leave room" : "Back to setup"}
+                  </button>
+                  <button type="button" className={styles.danger} onClick={() => { setConfirm("resign"); }}>
+                    Resign
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h2>{confirm === "resign" ? "Resign this match?" : "Leave this match?"}</h2>
+                  <button
+                    type="button"
+                    className={styles.danger}
+                    onClick={() => {
+                      dialog.current?.close();
+                      if (confirm === "resign") onResign();
+                      else onReturnToSetup();
+                    }}
+                  >
+                    {confirm === "resign" ? "Confirm resignation" : "Leave match"}
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => { dialog.current?.close(); }}>Cancel</button>
+            </div>
+          </dialog>
         </div>
       )}
     </aside>

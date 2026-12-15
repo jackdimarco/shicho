@@ -68,14 +68,6 @@ export interface CustomConfigPatch {
 type Listener = () => void;
 type SoundListener = (cue: SoundCue) => void;
 
-const FALLBACK_CONFIG: GameConfig = {
-  boardSize: 9,
-  captureTarget: 10,
-  opening: "empty",
-  timeControl: { kind: "unlimited" },
-  hostColor: "black",
-};
-
 function resolvePlayerColor(
   pref: HostColorPreference,
   randomFn: () => number,
@@ -133,16 +125,15 @@ export class GameSessionStore {
     this.randomFn = options.randomFn ?? Math.random;
 
     const initialPreset = DEFAULT_PRESETS[0];
-    const initialConfig = initialPreset ? initialPreset.config : FALLBACK_CONFIG;
 
     this.state = {
       mode: "local",
       phase: "setup",
-      selectedPresetId: initialPreset ? initialPreset.id : "standard-9",
-      draftConfig: initialConfig,
+      selectedPresetId: initialPreset.id,
+      draftConfig: initialPreset.config,
       difficulty: "club",
       playerColor: "black",
-      snapshot: buildPreviewSnapshot(initialConfig),
+      snapshot: buildPreviewSnapshot(initialPreset.config),
       clocks: null,
       botThinking: false,
       lastBotMove: null,

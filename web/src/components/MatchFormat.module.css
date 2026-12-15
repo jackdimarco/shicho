@@ -1,0 +1,21 @@
+.summary, .summary > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.summary {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-muted);
+  gap: clamp(12px, 5vw, 24px);
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+@media (max-width: 380px), (max-height: 520px), (min-width: 841px) and (max-width: 1024px) {
+  .summary {
+    font-size: var(--text-xs);
+    gap: 12px;
+  }
+}

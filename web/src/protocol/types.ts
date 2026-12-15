@@ -156,7 +156,7 @@ export function validateGameConfig(raw: unknown): ValidationResult<GameConfig> {
   };
 }
 
-export const DEFAULT_PRESETS: readonly FormatPreset[] = [
+export const DEFAULT_PRESETS = [
   {
     id: "standard-9",
     name: "Standard 9x9",
@@ -229,4 +229,4 @@ export const DEFAULT_PRESETS: readonly FormatPreset[] = [
       hostColor: "black",
     },
   },
-];
+] as const satisfies readonly FormatPreset[];

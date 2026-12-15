@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import {
   type BoardSize,
   DEFAULT_PRESETS,
@@ -9,10 +10,13 @@ import {
   VALID_BOARD_SIZES,
 } from "../protocol/types.ts";
 import type { CustomConfigPatch } from "../session/GameSessionStore.ts";
-import { cx } from "../styles/cx.ts";
+import { FormatMotif } from "./FormatMotif.tsx";
+import { Glyph } from "./Glyph.tsx";
+import { MatchFormat, timeLabel } from "./MatchFormat.tsx";
 import styles from "./SetupPanel.module.css";
 
 export interface SetupPanelProps {
+  readonly expanded: boolean;
   readonly selectedPresetId: string;
   readonly draftConfig: GameConfig;
   readonly difficulty: Difficulty;
@@ -27,7 +31,7 @@ export interface SetupPanelProps {
   readonly onClearError: () => void;
 }
 
-const DIFFICULTIES: readonly {
+export const DIFFICULTIES: readonly {
   readonly id: Difficulty;
   readonly label: string;
   readonly note: string;
@@ -35,63 +39,173 @@ const DIFFICULTIES: readonly {
   {
     id: "novice",
     label: "Novice",
-    note: "Relaxed warm-up. Spots direct captures, forgiving on deeper traps.",
+    note: "Spots direct captures but misses traps.",
   },
   {
     id: "club",
     label: "Club",
-    note: "Solid tactical fighter. Reads local atari exchanges and cuts.",
+    note: "Reads local atari exchanges and cuts.",
   },
   {
     id: "strong",
     label: "Strong",
-    note: "Sharp search with ladder reading. Punishes overextensions quickly.",
+    note: "Reads ladders and punishes risky moves.",
   },
   {
     id: "master",
     label: "Master",
-    note: "Deep MCTS + RAVE reading up to 600ms/move. Relentless in tactics.",
+    note: "Looks further ahead for tactical traps.",
   },
 ];
 
 const BASE_MINUTES = [1, 2, 3, 5, 10, 15] as const;
 const INCREMENT_SECONDS = [0, 2, 3, 5, 10] as const;
 
-function formatPresetMeta(config: GameConfig): string {
-  const parts = [
-    `${String(config.boardSize)}×${String(config.boardSize)}`,
-    `First to ${String(config.captureTarget)}`,
-  ];
-  if (config.opening === "crosscut") {
-    parts.push("Cross-Cut");
-  }
-  if (config.timeControl.kind === "fischer") {
-    const mins = Math.round(config.timeControl.baseMs / 60_000);
-    const inc = Math.round(config.timeControl.incrementMs / 1_000);
-    parts.push(`${String(mins)}+${String(inc)}`);
-  }
-  return parts.join(" · ");
+function shortName(name: string) {
+  return name.replace(/ \d+x\d+$/, "").replace(" Duel", "").replace("Classic ", "");
 }
 
-export function SetupPanel({
-  selectedPresetId,
-  draftConfig,
-  difficulty,
-  starting,
-  error,
-  onSelectPreset,
-  onSelectCustom,
-  onUpdateCustom,
-  onSetDifficulty,
-  onStartMatch,
-  onCreateRoom,
-  onClearError,
-}: SetupPanelProps) {
-  const isCustom = selectedPresetId === "custom";
-  const maxTarget = maxCaptureTarget(draftConfig.boardSize);
-  const activeDiff =
-    DIFFICULTIES.find((d) => d.id === difficulty) ?? DIFFICULTIES[1];
+function FormatPicker({
+  selectedPresetId, draftConfig, onSelectCustom, onUpdateCustom, onSelectPreset, close,
+}: Pick<SetupPanelProps, "selectedPresetId" | "draftConfig" | "onSelectCustom" | "onUpdateCustom" | "onSelectPreset"> & {
+  close?: () => void;
+}) {
+  const [browsing, setBrowsing] = useState(false);
+  const editing = selectedPresetId === "custom" && !browsing;
+  return (
+    <section className={styles.formats}>
+      <div className={styles.heading}>
+        <h1>{editing ? "Custom rules" : "Match format"}</h1>
+        <button
+          type="button"
+          onClick={() => {
+            setBrowsing(editing);
+            if (!editing) onSelectCustom();
+          }}
+        >
+          <Glyph name={editing ? "grid" : "rules"} size={17} />
+          {editing ? "Presets" : "Custom rules"}
+        </button>
+      </div>
+      {editing ? (
+        <CustomRules draftConfig={draftConfig} onUpdateCustom={onUpdateCustom} />
+      ) : (
+        <div className={styles.presets}>
+          {DEFAULT_PRESETS.map(({ id, name, config }) => (
+            <button
+              key={id}
+              className={styles.preset}
+              type="button"
+              title={name}
+              aria-pressed={selectedPresetId === id}
+              onClick={() => {
+                setBrowsing(false);
+                onSelectPreset(id);
+                close?.();
+              }}
+            >
+              <FormatMotif id={id} />
+              <strong>{shortName(name)}</strong>
+              <span className={styles.spec}>
+                <span>{config.boardSize}×{config.boardSize}</span>
+                <span>{timeLabel(config)}</span>
+              </span>
+              <span>First to {config.captureTarget}</span>
+              {selectedPresetId === id && <i><Glyph name="check" size={13} /></i>}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
+export function SetupPanel(props: SetupPanelProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { difficulty, draftConfig, expanded, error, starting, selectedPresetId } = props;
+  const preset = DEFAULT_PRESETS.find((item) => item.id === selectedPresetId);
+  const format = preset ? shortName(preset.name) : "Custom rules";
+  const close = () => { dialog.current?.close(); };
+
+  return (
+    <aside className={styles.panel} aria-label="Match setup">
+      {error && (
+        <div className={styles.error} role="alert">
+          {error}
+          <button type="button" aria-label="Dismiss error" onClick={props.onClearError}>
+            <Glyph name="close" />
+          </button>
+        </div>
+      )}
+      {expanded ? (
+        <FormatPicker {...props} />
+      ) : (
+        <>
+          <button
+            type="button"
+            className={styles.picker}
+            aria-haspopup="dialog"
+            aria-label={`Match format, ${format}`}
+            aria-describedby="selected-rules"
+            onClick={() => { dialog.current?.showModal(); }}
+          >
+            <span className={styles.pickerIcon}>
+              {preset ? <FormatMotif id={preset.id} /> : <Glyph name="rules" />}
+            </span>
+            <strong>{format}</strong>
+            <span id="selected-rules" className={styles.pickerRules}>
+              <MatchFormat config={draftConfig} />
+            </span>
+            <Glyph name="down" size={22} />
+          </button>
+          <dialog
+            ref={dialog}
+            className={styles.sheet}
+            aria-label="Match format"
+            onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+          >
+            <div>
+              <FormatPicker {...props} close={close} />
+              <button type="button" className={styles.start} onClick={close}>Done</button>
+            </div>
+          </dialog>
+        </>
+      )}
+
+      <section className={styles.strength}>
+        <h2>Bot strength</h2>
+        <div className={styles.segmented}>
+          {DIFFICULTIES.map(({ id, label, note }) => (
+            <button
+              key={id}
+              type="button"
+              title={note}
+              aria-pressed={difficulty === id}
+              onClick={() => { props.onSetDifficulty(id); }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p>{DIFFICULTIES.find((tier) => tier.id === difficulty)?.note}</p>
+      </section>
+      <div className={styles.actions}>
+        <button type="button" className={styles.start} disabled={starting} onClick={props.onStartMatch}>
+          {starting ? "Starting…" : "Play vs. Bot"} <Glyph name="next" size={21} />
+        </button>
+        <button type="button" className={styles.friend} disabled={starting} onClick={props.onCreateRoom}>
+          <Glyph name="friends" size={20} /> Play a friend
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function CustomRules({
+  draftConfig,
+  onUpdateCustom,
+}: Pick<SetupPanelProps, "draftConfig" | "onUpdateCustom">) {
+  const maxTarget = maxCaptureTarget(draftConfig.boardSize);
   const baseMinutes =
     draftConfig.timeControl.kind === "fischer"
       ? Math.round(draftConfig.timeControl.baseMs / 60_000)
@@ -102,292 +216,168 @@ export function SetupPanel({
       : 2;
 
   return (
-    <aside className={styles.panel} aria-label="Match setup">
-      <div className={styles.headerBlock}>
-        <h1 className={styles.title}>New Match</h1>
-        <p className={styles.subtitle}>
-          Capture opponent stones before they capture yours.
-        </p>
+    <section className={styles.customBox} aria-label="Custom rules">
+      <div className={styles.controlRow}>
+        <span className={styles.controlLabel}>Board size</span>
+        <div className={styles.segmented}>
+          {VALID_BOARD_SIZES.map((sz: BoardSize) => (
+            <button
+              key={sz}
+              type="button"
+              aria-pressed={draftConfig.boardSize === sz}
+              onClick={() => {
+                onUpdateCustom({ boardSize: sz });
+              }}
+            >
+              {sz}×{sz}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {error && (
-        <div className={styles.errorBanner} role="alert">
-          <span>{error}</span>
-          <button
-            type="button"
-            className={styles.errorDismiss}
-            aria-label="Dismiss error"
-            onClick={onClearError}
-          >
-            ×
-          </button>
+      <div className={styles.controlRow}>
+        <div className={styles.sliderHeader}>
+          <label htmlFor="capture-target" className={styles.controlLabel}>
+            Captures to win
+          </label>
+          <span className={styles.targetBadge}>
+            {draftConfig.captureTarget}
+          </span>
         </div>
-      )}
+        <input
+          id="capture-target"
+          type="range"
+          min={1}
+          max={maxTarget}
+          value={draftConfig.captureTarget}
+          className={styles.slider}
+          onChange={(e) => {
+            onUpdateCustom({ captureTarget: Number(e.target.value) });
+          }}
+        />
+      </div>
 
-      <section className={styles.section}>
-        <div className={styles.sectionLabel}>Format</div>
-        <div className={styles.presetGrid}>
-          {DEFAULT_PRESETS.map((preset) => {
-            const active = selectedPresetId === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                className={cx(
-                  styles.presetCard,
-                  active && styles.presetCardActive,
-                )}
-                onClick={() => {
-                  onSelectPreset(preset.id);
-                }}
-              >
-                <span className={styles.presetName}>{preset.name}</span>
-                <span className={styles.presetMeta}>
-                  {formatPresetMeta(preset.config)}
-                </span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className={cx(
-              styles.presetCard,
-              styles.customCard,
-              isCustom && styles.presetCardActive,
-            )}
-            onClick={onSelectCustom}
-          >
-            <span className={styles.presetName}>Custom Rules</span>
-            <span className={styles.presetMeta}>
-              Configure board size, captures, opening, clock &amp; color
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {isCustom && (
-        <section className={styles.customBox} aria-label="Custom rules">
-          <div className={styles.controlRow}>
-            <span className={styles.controlLabel}>Board Size</span>
-            <div className={styles.segmented}>
-              {VALID_BOARD_SIZES.map((sz: BoardSize) => (
-                <button
-                  key={sz}
-                  type="button"
-                  className={cx(
-                    styles.segBtn,
-                    draftConfig.boardSize === sz && styles.segBtnActive,
-                  )}
-                  onClick={() => {
-                    onUpdateCustom({ boardSize: sz });
-                  }}
-                >
-                  {sz}×{sz}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.controlRow}>
-            <div className={styles.sliderHeader}>
-              <label htmlFor="capture-target" className={styles.controlLabel}>
-                Captures to Win
-              </label>
-              <span className={cx(styles.targetBadge, "tabular-nums")}>
-                {draftConfig.captureTarget}
-              </span>
-            </div>
-            <input
-              id="capture-target"
-              type="range"
-              min={1}
-              max={maxTarget}
-              value={draftConfig.captureTarget}
-              className={styles.slider}
-              onChange={(e) => {
-                onUpdateCustom({ captureTarget: Number(e.target.value) });
+      <div className={styles.controlRow}>
+        <span className={styles.controlLabel}>Opening</span>
+        <div className={styles.segmented}>
+          {(["empty", "crosscut"] as const).map((op: Opening) => (
+            <button
+              key={op}
+              type="button"
+              aria-pressed={draftConfig.opening === op}
+              onClick={() => {
+                onUpdateCustom({ opening: op });
               }}
-            />
-          </div>
+            >
+              {op === "empty" ? "Empty board" : "Cross-Cut"}
+            </button>
+          ))}
+        </div>
+      </div>
 
-          <div className={styles.controlRow}>
-            <span className={styles.controlLabel}>Opening</span>
-            <div className={styles.segmented}>
-              {(["empty", "crosscut"] as const).map((op: Opening) => (
-                <button
-                  key={op}
-                  type="button"
-                  className={cx(
-                    styles.segBtn,
-                    draftConfig.opening === op && styles.segBtnActive,
-                  )}
-                  onClick={() => {
-                    onUpdateCustom({ opening: op });
-                  }}
-                >
-                  {op === "empty" ? "Empty Board" : "Cross-Cut"}
-                </button>
-              ))}
-            </div>
-          </div>
+      <div className={styles.controlRow}>
+        <span className={styles.controlLabel}>Clock</span>
+        <div className={styles.segmented}>
+          <button
+            type="button"
+            aria-pressed={draftConfig.timeControl.kind === "unlimited"}
+            onClick={() => {
+              onUpdateCustom({ timeControl: { kind: "unlimited" } });
+            }}
+          >
+            Unlimited
+          </button>
+          <button
+            type="button"
+            aria-pressed={draftConfig.timeControl.kind === "fischer"}
+            onClick={() => {
+              onUpdateCustom({
+                timeControl: {
+                  kind: "fischer",
+                  baseMs: baseMinutes * 60_000,
+                  incrementMs: incSeconds * 1_000,
+                },
+              });
+            }}
+          >
+            Fischer
+          </button>
+        </div>
 
-          <div className={styles.controlRow}>
-            <span className={styles.controlLabel}>Clock</span>
-            <div className={styles.segmented}>
-              <button
-                type="button"
-                className={cx(
-                  styles.segBtn,
-                  draftConfig.timeControl.kind === "unlimited" &&
-                    styles.segBtnActive,
-                )}
-                onClick={() => {
-                  onUpdateCustom({ timeControl: { kind: "unlimited" } });
-                }}
-              >
-                Unlimited
-              </button>
-              <button
-                type="button"
-                className={cx(
-                  styles.segBtn,
-                  draftConfig.timeControl.kind === "fischer" &&
-                    styles.segBtnActive,
-                )}
-                onClick={() => {
+        {draftConfig.timeControl.kind === "fischer" && (
+          <div className={styles.clockRow}>
+            <label className={styles.clockField}>
+              <span className={styles.clockLabel}>Base</span>
+              <select
+                className={styles.select}
+                value={baseMinutes}
+                onChange={(e) => {
                   onUpdateCustom({
                     timeControl: {
                       kind: "fischer",
-                      baseMs: baseMinutes * 60_000,
+                      baseMs: Number(e.target.value) * 60_000,
                       incrementMs: incSeconds * 1_000,
                     },
                   });
                 }}
               >
-                Fischer
-              </button>
-            </div>
+                {BASE_MINUTES.map((m) => (
+                  <option key={m} value={m}>
+                    {m} min
+                  </option>
+                ))}
+              </select>
+            </label>
 
-            {draftConfig.timeControl.kind === "fischer" && (
-              <div className={styles.clockRow}>
-                <label className={styles.clockField}>
-                  <span className={styles.clockLabel}>Base</span>
-                  <select
-                    className={styles.select}
-                    value={baseMinutes}
-                    onChange={(e) => {
-                      onUpdateCustom({
-                        timeControl: {
-                          kind: "fischer",
-                          baseMs: Number(e.target.value) * 60_000,
-                          incrementMs: incSeconds * 1_000,
-                        },
-                      });
-                    }}
-                  >
-                    {BASE_MINUTES.map((m) => (
-                      <option key={m} value={m}>
-                        {m} min
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className={styles.clockField}>
-                  <span className={styles.clockLabel}>Increment</span>
-                  <select
-                    className={styles.select}
-                    value={incSeconds}
-                    onChange={(e) => {
-                      onUpdateCustom({
-                        timeControl: {
-                          kind: "fischer",
-                          baseMs: baseMinutes * 60_000,
-                          incrementMs: Number(e.target.value) * 1_000,
-                        },
-                      });
-                    }}
-                  >
-                    {INCREMENT_SECONDS.map((s) => (
-                      <option key={s} value={s}>
-                        +{s}s
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
+            <label className={styles.clockField}>
+              <span className={styles.clockLabel}>Increment</span>
+              <select
+                className={styles.select}
+                value={incSeconds}
+                onChange={(e) => {
+                  onUpdateCustom({
+                    timeControl: {
+                      kind: "fischer",
+                      baseMs: baseMinutes * 60_000,
+                      incrementMs: Number(e.target.value) * 1_000,
+                    },
+                  });
+                }}
+              >
+                {INCREMENT_SECONDS.map((s) => (
+                  <option key={s} value={s}>
+                    +{s}s
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-
-          <div className={styles.controlRow}>
-            <span className={styles.controlLabel}>Play As</span>
-            <div className={styles.segmented}>
-              {(["black", "random", "white"] as const).map(
-                (pref: HostColorPreference) => (
-                  <button
-                    key={pref}
-                    type="button"
-                    className={cx(
-                      styles.segBtn,
-                      draftConfig.hostColor === pref && styles.segBtnActive,
-                    )}
-                    onClick={() => {
-                      onUpdateCustom({ hostColor: pref });
-                    }}
-                  >
-                    {pref === "black"
-                      ? "Black"
-                      : pref === "white"
-                        ? "White"
-                        : "Random"}
-                  </button>
-                ),
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      <section className={styles.section}>
-        <div className={styles.sectionLabel}>Bot Strength</div>
-        <div className={styles.segmented}>
-          {DIFFICULTIES.map((tier) => (
-            <button
-              key={tier.id}
-              type="button"
-              className={cx(
-                styles.segBtn,
-                difficulty === tier.id && styles.segBtnActive,
-              )}
-              onClick={() => {
-                onSetDifficulty(tier.id);
-              }}
-            >
-              {tier.label}
-            </button>
-          ))}
-        </div>
-        {activeDiff && <p className={styles.diffNote}>{activeDiff.note}</p>}
-      </section>
-
-      <div className={styles.ctaStack}>
-        <button
-          type="button"
-          className={styles.startBtn}
-          disabled={starting}
-          onClick={onStartMatch}
-        >
-          {starting ? "Starting…" : "Play vs. Bot"}
-        </button>
-        <button
-          type="button"
-          className={styles.friendBtn}
-          disabled={starting}
-          onClick={onCreateRoom}
-        >
-          Play a Friend (Share Link)
-        </button>
+        )}
       </div>
-    </aside>
+
+      <div className={styles.controlRow}>
+        <span className={styles.controlLabel}>Play as</span>
+        <div className={styles.segmented}>
+          {(["black", "random", "white"] as const).map(
+            (pref: HostColorPreference) => (
+              <button
+                key={pref}
+                type="button"
+                aria-pressed={draftConfig.hostColor === pref}
+                onClick={() => {
+                  onUpdateCustom({ hostColor: pref });
+                }}
+              >
+                {pref === "black"
+                  ? "Black"
+                  : pref === "white"
+                    ? "White"
+                    : "Random"}
+              </button>
+            ),
+          )}
+        </div>
+      </div>
+    </section>
   );
 }

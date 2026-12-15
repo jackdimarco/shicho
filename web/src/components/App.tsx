@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { preferencesStore } from "../session/PreferencesStore.ts";
+import { hasExpandedSetup, subscribeScreen } from "../session/screen.ts";
 import { sessionStore } from "../session/runtime.ts";
-import { cx } from "../styles/cx.ts";
 import styles from "./App.module.css";
 import { BoardSvg } from "./BoardSvg.tsx";
+import { Crosscut } from "./Crosscut.tsx";
 import { MatchHud } from "./MatchHud.tsx";
 import { RoomBanner } from "./RoomBanner.tsx";
 import { SettingsPopover } from "./SettingsPopover.tsx";
@@ -19,6 +20,7 @@ export function App() {
     sessionStore.getSnapshot,
   );
 
+  const expanded = useSyncExternalStore(subscribeScreen, hasExpandedSetup, hasExpandedSetup);
   const isInMatch =
     session.phase === "playing" ||
     session.phase === "grace_pause" ||
@@ -32,19 +34,11 @@ export function App() {
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <div className={styles.brand}>
-          <span className={styles.wordmark}>SHICHO</span>
-          <span className={styles.brandDivider} aria-hidden="true" />
-          <span className={styles.tagline}>Capture Go</span>
-        </div>
-
+        <Crosscut />
         <div className={styles.headerActions}>
           <button
             type="button"
-            className={cx(
-              styles.muteBtn,
-              !prefs.soundEnabled && styles.muteBtnMuted,
-            )}
+            className={styles.muteBtn}
             aria-label={prefs.soundEnabled ? "Mute audio" : "Unmute audio"}
             aria-pressed={!prefs.soundEnabled}
             onClick={() => {
@@ -53,8 +47,8 @@ export function App() {
           >
             {prefs.soundEnabled ? (
               <svg
-                width="18"
-                height="18"
+                width="21"
+                height="21"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -69,8 +63,8 @@ export function App() {
               </svg>
             ) : (
               <svg
-                width="18"
-                height="18"
+                width="21"
+                height="21"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -105,7 +99,7 @@ export function App() {
       </header>
 
       <main className={styles.main}>
-        <div className={styles.stage}>
+        <div className={styles.stage} data-phase={session.phase}>
           <div className={styles.boardColumn}>
             <BoardSvg
               snapshot={session.snapshot}
@@ -113,27 +107,8 @@ export function App() {
               hoverColor={session.snapshot.turn}
               showCoords={prefs.showCoords}
               showHoverHints={prefs.showHoverHints}
-              onPlay={(pt) => {
-                sessionStore.play(pt);
-              }}
+              onPlay={(pt) => { sessionStore.play(pt); }}
             />
-
-            {session.phase === "starting" && (
-              <div className={styles.statusPill} role="status">
-                {session.mode === "remote"
-                  ? "Connecting to room…"
-                  : "Initializing Capture Go engine…"}
-              </div>
-            )}
-            {session.phase === "setup" && (
-              <div className={styles.previewCaption}>
-                Live board preview · {session.draftConfig.boardSize}×
-                {session.draftConfig.boardSize}
-                {session.draftConfig.opening === "crosscut"
-                  ? " · Cross-Cut opening"
-                  : " · Empty board"}
-              </div>
-            )}
           </div>
 
           <div className={styles.railColumn}>
@@ -176,6 +151,7 @@ export function App() {
               />
             ) : session.phase === "waiting" ? null : (
               <SetupPanel
+                expanded={expanded}
                 selectedPresetId={session.selectedPresetId}
                 draftConfig={session.draftConfig}
                 difficulty={session.difficulty}
