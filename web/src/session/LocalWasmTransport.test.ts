@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildPreviewSnapshot, CELL_BLACK } from "../protocol/snapshot.ts";
+import {
+  buildPreviewSnapshot,
+  CELL_BLACK,
+  CELL_WHITE,
+} from "../protocol/snapshot.ts";
 import type { GameConfig } from "../protocol/types.ts";
 import {
   LocalWasmTransport,
@@ -16,16 +20,31 @@ const TIMED_CONFIG: GameConfig = {
 };
 
 describe("LocalWasmTransport", () => {
-  it("triggers bot opening move when human plays white and applies Fischer increment", async () => {
+  it("keeps clocks paused for opening moves 1-2, then deducts bot thinking time and applies Fischer increment", async () => {
     let nowMs = 1_000;
+    let botCallCount = 0;
     const requests: Array<Record<string, unknown>> = [];
     const baseSnap = buildPreviewSnapshot(TIMED_CONFIG);
-    const afterBotSnap = {
+    const afterMove1 = {
       ...baseSnap,
       cells: baseSnap.cells.map((c, i) => (i === 12 ? CELL_BLACK : c)),
       turn: "white" as const,
       moveCount: 1,
       lastMove: { player: "black" as const, point: 12, captured: [] },
+    };
+    const afterMove2 = {
+      ...afterMove1,
+      cells: afterMove1.cells.map((c, i) => (i === 6 ? CELL_WHITE : c)),
+      turn: "black" as const,
+      moveCount: 2,
+      lastMove: { player: "white" as const, point: 6, captured: [] },
+    };
+    const afterMove3 = {
+      ...afterMove2,
+      cells: afterMove2.cells.map((c, i) => (i === 13 ? CELL_BLACK : c)),
+      turn: "white" as const,
+      moveCount: 3,
+      lastMove: { player: "black" as const, point: 13, captured: [] },
     };
 
     const client: WasmRpcClient = {
@@ -37,14 +56,22 @@ describe("LocalWasmTransport", () => {
             JSON.stringify({ ok: true, snapshot: baseSnap }),
           );
         }
+        if (req["type"] === "play") {
+          nowMs += 4_000;
+          return Promise.resolve(
+            JSON.stringify({ ok: true, snapshot: afterMove2 }),
+          );
+        }
         if (req["type"] === "bot_move") {
-          nowMs += 500;
+          botCallCount++;
+          nowMs += 800;
+          const snap = botCallCount === 1 ? afterMove1 : afterMove3;
           return Promise.resolve(
             JSON.stringify({
               ok: true,
-              snapshot: afterBotSnap,
+              snapshot: snap,
               botMove: {
-                point: 12,
+                point: snap.lastMove.point,
                 playouts: 300,
                 winRate: 0.52,
                 elapsedMs: 12,
@@ -79,15 +106,33 @@ describe("LocalWasmTransport", () => {
       setTimeout(resolve, 10);
     });
 
+    await transport.play(6);
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 10);
+    });
+
     transport.dispose();
 
-    expect(requests.map((r) => r["type"])).toEqual(["new_game", "bot_move"]);
-    const snapshots = events.filter((e) => e.kind === "snapshot");
-    expect(snapshots).toHaveLength(2);
-    const second = snapshots[1];
-    expect(second?.snapshot.moveCount).toBe(1);
-    expect(second?.clocks?.blackMs).toBe(61_500);
-    expect(second?.clocks?.activeColor).toBe("white");
+    expect(requests.map((r) => r["type"])).toEqual([
+      "new_game",
+      "bot_move",
+      "play",
+      "bot_move",
+    ]);
+    const moveSnapshots = events.filter((e) => e.kind === "snapshot");
+    const afterOpen1 = moveSnapshots.find((e) => e.snapshot.moveCount === 1);
+    const afterOpen2 = moveSnapshots.find((e) => e.snapshot.moveCount === 2);
+    const afterBot3 = moveSnapshots.find((e) => e.snapshot.moveCount === 3);
+
+    expect(afterOpen1?.clocks?.blackMs).toBe(60_000);
+    expect(afterOpen1?.clocks?.activeColor).toBeNull();
+
+    expect(afterOpen2?.clocks?.blackMs).toBe(60_000);
+    expect(afterOpen2?.clocks?.whiteMs).toBe(60_000);
+    expect(afterOpen2?.clocks?.activeColor).toBe("black");
+
+    expect(afterBot3?.clocks?.blackMs).toBe(61_200);
+    expect(afterBot3?.clocks?.activeColor).toBe("white");
   });
 
   it("drops stale bot responses after stop()", async () => {

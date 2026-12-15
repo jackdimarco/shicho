@@ -156,13 +156,19 @@ function parseRpcResponse(raw: string): ParsedRpcResponse {
 export interface LocalWasmTransportOptions {
   readonly client?: WasmRpcClient;
   readonly minBotDelayMs?: number;
+  readonly botDelayRangeMs?: readonly [number, number];
   readonly now?: () => number;
+  readonly randomFn?: () => number;
 }
+
+const UNTIMED_BOT_DELAY_MS: readonly [number, number] = [500, 950];
+const TIMED_BOT_DELAY_MS: readonly [number, number] = [650, 1350];
 
 export class LocalWasmTransport implements GameTransport {
   private readonly client: WasmRpcClient;
-  private readonly minBotDelayMs: number;
+  private readonly overrideDelayRange: readonly [number, number] | null;
   private readonly now: () => number;
+  private readonly randomFn: () => number;
   private readonly listeners = new Set<MatchEventListener>();
 
   private matchGen = 0;
@@ -181,8 +187,15 @@ export class LocalWasmTransport implements GameTransport {
 
   constructor(options: LocalWasmTransportOptions = {}) {
     this.client = options.client ?? new BrowserWorkerRpcClient();
-    this.minBotDelayMs = options.minBotDelayMs ?? 140;
+    if (options.botDelayRangeMs !== undefined) {
+      this.overrideDelayRange = options.botDelayRangeMs;
+    } else if (options.minBotDelayMs !== undefined) {
+      this.overrideDelayRange = [options.minBotDelayMs, options.minBotDelayMs];
+    } else {
+      this.overrideDelayRange = null;
+    }
     this.now = options.now ?? (() => performance.now());
+    this.randomFn = options.randomFn ?? Math.random;
   }
 
   subscribe(listener: MatchEventListener): () => void {
@@ -319,27 +332,26 @@ export class LocalWasmTransport implements GameTransport {
   private async runBotTurn(gen: number): Promise<void> {
     this.setThinking(true);
     const startedAt = this.now();
+    const targetDelayMs = this.pickBotDelayMs();
     try {
       const resp = await this.send({ type: "bot_move" });
-      if (gen !== this.matchGen) {
+      if (this.isTurnCanceled(gen)) {
         return;
       }
 
       const elapsed = this.now() - startedAt;
-      this.deductElapsed();
-      const remainingDelay = this.minBotDelayMs - elapsed;
-      if (remainingDelay > 0 && resp.snapshot.status === "playing") {
-        this.activeClockColor = null;
+      const remainingDelay = targetDelayMs - elapsed;
+      if (remainingDelay > 0) {
         await new Promise<void>((resolve) => {
           setTimeout(resolve, remainingDelay);
         });
       }
-      if (gen !== this.matchGen) {
+      if (this.isTurnCanceled(gen)) {
         return;
       }
 
       this.setThinking(false);
-      this.finishTurnClock(this.botColor, resp.snapshot);
+      this.advanceClockAfterMove(this.botColor, resp.snapshot);
       this.latestSnapshot = resp.snapshot;
       this.emit({
         kind: "snapshot",
@@ -356,12 +368,37 @@ export class LocalWasmTransport implements GameTransport {
     }
   }
 
+  private isTurnCanceled(gen: number): boolean {
+    return gen !== this.matchGen || this.timeoutSent;
+  }
+
+  private pickBotDelayMs(): number {
+    const [minMs, maxMs] =
+      this.overrideDelayRange ??
+      (this.config?.timeControl.kind === "fischer"
+        ? TIMED_BOT_DELAY_MS
+        : UNTIMED_BOT_DELAY_MS);
+    const span = Math.max(0, maxMs - minMs);
+    let target = minMs + this.randomFn() * span;
+    if (
+      this.overrideDelayRange === null &&
+      this.config?.timeControl.kind === "fischer" &&
+      this.activeClockColor === this.botColor
+    ) {
+      const botRem = this.botColor === "black" ? this.blackMs : this.whiteMs;
+      if (botRem < 15_000) {
+        target = Math.min(target, Math.max(220, botRem * 0.12));
+      }
+    }
+    return Math.round(target);
+  }
+
   private async send(req: WasmRpcRequest): Promise<ParsedRpcResponse> {
     const raw = await this.client.call(JSON.stringify(req));
     return parseRpcResponse(raw);
   }
 
-  private initClock(config: GameConfig, snapshot: GameSnapshot): void {
+  private initClock(config: GameConfig, _snapshot: GameSnapshot): void {
     this.stopClock();
     if (config.timeControl.kind !== "fischer") {
       this.activeClockColor = null;
@@ -369,40 +406,38 @@ export class LocalWasmTransport implements GameTransport {
     }
     this.blackMs = config.timeControl.baseMs;
     this.whiteMs = config.timeControl.baseMs;
-    this.activeClockColor =
-      snapshot.status === "playing" ? snapshot.turn : null;
-    this.lastTickAt = this.now();
-    if (this.activeClockColor !== null) {
-      this.clockTimer = setInterval(() => {
-        this.tickClock();
-      }, 100);
-    }
+    this.activeClockColor = null;
   }
 
   private advanceClockAfterMove(mover: Color, snapshot: GameSnapshot): void {
     if (!this.config || this.config.timeControl.kind !== "fischer") {
       return;
     }
-    this.deductElapsed();
-    this.finishTurnClock(mover, snapshot);
-  }
-
-  private finishTurnClock(mover: Color, snapshot: GameSnapshot): void {
-    if (!this.config || this.config.timeControl.kind !== "fischer") {
-      return;
-    }
     if (snapshot.status === "finished") {
+      this.deductElapsed();
       this.stopClock();
       return;
     }
-    const inc = this.config.timeControl.incrementMs;
-    if (mover === "black") {
-      this.blackMs += inc;
-    } else {
-      this.whiteMs += inc;
+    const wasTicking = this.activeClockColor !== null;
+    if (wasTicking) {
+      this.deductElapsed();
+      const inc = this.config.timeControl.incrementMs;
+      if (mover === "black") {
+        this.blackMs += inc;
+      } else {
+        this.whiteMs += inc;
+      }
+      this.activeClockColor = snapshot.turn;
+      this.lastTickAt = this.now();
+      return;
     }
-    this.activeClockColor = snapshot.turn;
-    this.lastTickAt = this.now();
+    if (snapshot.moveCount >= 2) {
+      this.activeClockColor = snapshot.turn;
+      this.lastTickAt = this.now();
+      this.clockTimer = setInterval(() => {
+        this.tickClock();
+      }, 100);
+    }
   }
 
   private deductElapsed(): void {

@@ -44,7 +44,7 @@ export function BoardSvg({
   const [focusedPoint, setFocusedPoint] = useState<number | null>(null);
 
   const size = snapshot.boardSize;
-  const pad = showCoords ? 40 : 30;
+  const pad = 40;
   const span = (size - 1) * CELL;
   const total = span + pad * 2;
   const hoshi = hoshiPoints(size);
@@ -145,10 +145,20 @@ export function BoardSvg({
         </defs>
 
         <g shapeRendering="geometricPrecision">
-          {Array.from({ length: size }, (_, i) => {
+          <rect
+            x={pad}
+            y={pad}
+            width={span}
+            height={span}
+            fill="none"
+            stroke="var(--board-grid)"
+            strokeWidth={1.35}
+            strokeLinejoin="miter"
+          />
+
+          {Array.from({ length: size - 2 }, (_, idx) => {
+            const i = idx + 1;
             const offset = pad + i * CELL;
-            const isEdge = i === 0 || i === size - 1;
-            const width = isEdge ? 1.35 : 0.95;
             return (
               <g key={i}>
                 <line
@@ -157,7 +167,7 @@ export function BoardSvg({
                   x2={pad + span}
                   y2={offset}
                   stroke="var(--board-grid)"
-                  strokeWidth={width}
+                  strokeWidth={0.95}
                 />
                 <line
                   x1={offset}
@@ -165,7 +175,7 @@ export function BoardSvg({
                   x2={offset}
                   y2={pad + span}
                   stroke="var(--board-grid)"
-                  strokeWidth={width}
+                  strokeWidth={0.95}
                 />
               </g>
             );
@@ -191,16 +201,16 @@ export function BoardSvg({
               const rankLabel = String(size - i);
               return (
                 <g key={i}>
-                  <text x={x} y={17} textAnchor="middle">
+                  <text x={x} y={15} textAnchor="middle">
                     {colLabel}
                   </text>
-                  <text x={x} y={total - 11} textAnchor="middle">
+                  <text x={x} y={total - 8} textAnchor="middle">
                     {colLabel}
                   </text>
-                  <text x={15} y={y + 3.5} textAnchor="middle">
+                  <text x={11.5} y={y + 3.5} textAnchor="middle">
                     {rankLabel}
                   </text>
-                  <text x={total - 15} y={y + 3.5} textAnchor="middle">
+                  <text x={total - 11.5} y={y + 3.5} textAnchor="middle">
                     {rankLabel}
                   </text>
                 </g>

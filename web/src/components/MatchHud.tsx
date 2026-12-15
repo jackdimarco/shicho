@@ -168,11 +168,14 @@ export function MatchHud({
           const clockMs = clocks
             ? p.color === "black" ? clocks.blackMs : clocks.whiteMs
             : null;
+          const thinking =
+            mode === "local" && botThinking && !isFinished && p.color === oppColor;
           return (
             <div key={p.color} className={cx(styles.player, active && styles.active)}>
               <div className={styles.identity}>
                 <span className={styles.stone} role="img" aria-label={capitalize(p.color)} data-color={p.color} />
                 <strong>{p.name}</strong>
+                {thinking && <span className={styles.thinkingDot} aria-hidden="true" />}
               </div>
               {clockMs !== null && (
                 <span className={cx(styles.clock, "tabular-nums", clockMs <= 15_000 && styles.low)}>
