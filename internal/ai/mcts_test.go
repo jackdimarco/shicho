@@ -152,42 +152,53 @@ func TestMCTSRespectsDurationCap(t *testing.T) {
 	}
 }
 
-func TestClubBeatsGreedyBaseline(t *testing.T) {
-	const games = 8
-	clubWins := 0
+func TestClubBeatsNoviceAndStrongBeatsGreedy(t *testing.T) {
+	runPair := func(name string, games int, makeA, makeB func(seed uint64) Bot, minWins int) {
+		t.Helper()
+		aWins := 0
+		for g := range games {
+			b := mustBoard(t, 7, 5, protocol.OpeningCrossCut)
+			botA := makeA(uint64(100 + g))
+			botB := makeB(uint64(200 + g))
 
-	for g := range games {
-		b := mustBoard(t, 7, 5, protocol.OpeningCrossCut)
-		club, _ := NewBotForDifficulty(protocol.DifficultyClub, uint64(100+g))
-		greedy := NewGreedyBot(uint64(200 + g))
+			aColor := engine.Black
+			if g%2 == 1 {
+				aColor = engine.White
+			}
 
-		clubColor := engine.Black
-		if g%2 == 1 {
-			clubColor = engine.White
+			for !b.Finished() {
+				var res SearchResult
+				var err error
+				if b.Turn() == aColor {
+					res, err = botA.ChooseMove(context.Background(), &b)
+				} else {
+					res, err = botB.ChooseMove(context.Background(), &b)
+				}
+				if err != nil {
+					t.Fatalf("%s game %d ChooseMove: %v", name, g, err)
+				}
+				if _, err := b.Play(res.Move); err != nil {
+					t.Fatalf("%s game %d Play(%s): %v", name, g, engine.FormatCoord(7, res.Move), err)
+				}
+			}
+
+			if b.Winner() == aColor {
+				aWins++
+			}
 		}
-
-		for !b.Finished() {
-			var res SearchResult
-			var err error
-			if b.Turn() == clubColor {
-				res, err = club.ChooseMove(context.Background(), &b)
-			} else {
-				res, err = greedy.ChooseMove(context.Background(), &b)
-			}
-			if err != nil {
-				t.Fatalf("game %d ChooseMove: %v", g, err)
-			}
-			if _, err := b.Play(res.Move); err != nil {
-				t.Fatalf("game %d Play(%s): %v", g, engine.FormatCoord(7, res.Move), err)
-			}
-		}
-
-		if b.Winner() == clubColor {
-			clubWins++
+		if aWins < minWins {
+			t.Fatalf("%s: A won %d/%d, want at least %d", name, aWins, games, minWins)
 		}
 	}
 
-	if clubWins < 6 {
-		t.Fatalf("Club won %d/%d against Greedy baseline, want at least 6/8", clubWins, games)
-	}
+	runPair("club_vs_novice", 8,
+		func(s uint64) Bot { bot, _ := NewBotForDifficulty(protocol.DifficultyClub, s); return bot },
+		func(s uint64) Bot { bot, _ := NewBotForDifficulty(protocol.DifficultyNovice, s); return bot },
+		6,
+	)
+	runPair("strong_vs_greedy", 8,
+		func(s uint64) Bot { bot, _ := NewBotForDifficulty(protocol.DifficultyStrong, s); return bot },
+		func(s uint64) Bot { return NewGreedyBot(s) },
+		6,
+	)
 }

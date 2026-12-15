@@ -54,7 +54,32 @@ func main() {
 	matchup := flag.String("matchup", "ladder", "ladder, all, or a:b (e.g. master:strong)")
 	seed := flag.Uint64("seed", 42, "base RNG seed")
 	ignoreDuration := flag.Bool("playouts-only", false, "disable wall-clock cap to measure pure playout budgets")
+	runPuzzles := flag.Bool("puzzles", false, "run the Capture Go tactical puzzle benchmark across all bots")
 	flag.Parse()
+
+	specs := map[string]botSpec{
+		"random": {
+			name: "random",
+			make: func(s uint64, _ bool) (seedableBot, error) {
+				return ai.NewRandomBot(s), nil
+			},
+		},
+		"greedy": {
+			name: "greedy",
+			make: func(s uint64, _ bool) (seedableBot, error) {
+				return ai.NewGreedyBot(s), nil
+			},
+		},
+		"novice": makeDifficultySpec(protocol.DifficultyNovice),
+		"club":   makeDifficultySpec(protocol.DifficultyClub),
+		"strong": makeDifficultySpec(protocol.DifficultyStrong),
+		"master": makeDifficultySpec(protocol.DifficultyMaster),
+	}
+
+	if *runPuzzles {
+		runPuzzleBenchmark(specs, *seed, *ignoreDuration)
+		return
+	}
 
 	opening := protocol.Opening(*openingStr)
 	if _, err := engine.NewBoard(*size, *target, opening); err != nil {
@@ -67,19 +92,6 @@ func main() {
 	}
 	if *workers < 1 {
 		*workers = 1
-	}
-
-	specs := map[string]botSpec{
-		"greedy": {
-			name: "greedy",
-			make: func(s uint64, _ bool) (seedableBot, error) {
-				return ai.NewGreedyBot(s), nil
-			},
-		},
-		"novice": makeDifficultySpec(protocol.DifficultyNovice),
-		"club":   makeDifficultySpec(protocol.DifficultyClub),
-		"strong": makeDifficultySpec(protocol.DifficultyStrong),
-		"master": makeDifficultySpec(protocol.DifficultyMaster),
 	}
 
 	pairs, err := parseMatchups(*matchup, specs)
@@ -96,7 +108,20 @@ func main() {
 	fmt.Println(strings.Repeat("-", 104))
 
 	totalStart := time.Now()
+	outcomes := make([]pairOutcome, 0, len(pairs))
+	seenPlayers := make(map[string]bool)
+	var players []string
+
 	for idx, pair := range pairs {
+		if !seenPlayers[pair.a] {
+			seenPlayers[pair.a] = true
+			players = append(players, pair.a)
+		}
+		if !seenPlayers[pair.b] {
+			seenPlayers[pair.b] = true
+			players = append(players, pair.b)
+		}
+
 		stats := runMatchup(
 			specs[pair.a],
 			specs[pair.b],
@@ -108,6 +133,14 @@ func main() {
 			*seed+uint64(idx)*10_000,
 			*ignoreDuration,
 		)
+
+		outcomes = append(outcomes, pairOutcome{
+			a:     pair.a,
+			b:     pair.b,
+			aWins: stats.aWins,
+			bWins: stats.bWins,
+			draws: stats.draws,
+		})
 
 		winPct := 100.0 * (float64(stats.aWins) + 0.5*float64(stats.draws)) / float64(*games)
 		aAvgMs := avgMs(stats.aElapsedNs, stats.aMoves)
@@ -123,7 +156,57 @@ func main() {
 	}
 
 	fmt.Println(strings.Repeat("-", 104))
+	if len(players) >= 3 {
+		anchor := "random"
+		anchorElo := 0.0
+		if !seenPlayers[anchor] {
+			anchor = "novice"
+		}
+		ratings := fitBradleyTerryElo(players, outcomes, anchor, anchorElo)
+		fmt.Printf("\nRelative Bradley-Terry Elo (anchored at %s = %.0f)\n", anchor, anchorElo)
+		fmt.Println(strings.Repeat("-", 54))
+		fmt.Printf("%-12s %10s %14s\n", "Bot", "Rel Elo", "Total W-L-D")
+		fmt.Println(strings.Repeat("-", 54))
+		for _, r := range ratings {
+			fmt.Printf("%-12s %+10.0f %4d-%4d-%3d\n", r.name, r.elo, r.wins, r.losses, r.draws)
+		}
+		fmt.Println(strings.Repeat("-", 54))
+	}
 	fmt.Printf("Completed in %v\n", time.Since(totalStart).Round(time.Millisecond))
+}
+
+func runPuzzleBenchmark(specs map[string]botSpec, seed uint64, ignoreDuration bool) {
+	puzzles := ai.TacticalPuzzles()
+	order := []string{"random", "novice", "greedy", "club", "strong", "master"}
+	fmt.Printf("Shicho Tactical Puzzle Suite (%d positions)\n", len(puzzles))
+	fmt.Println(strings.Repeat("-", 72))
+	for _, name := range order {
+		bot, err := specs[name].make(seed, ignoreDuration)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+			os.Exit(1)
+		}
+		results, err := ai.EvaluatePuzzles(context.Background(), bot, puzzles)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+			os.Exit(1)
+		}
+		passed := 0
+		var missed []string
+		for _, r := range results {
+			if r.Passed {
+				passed++
+			} else {
+				missed = append(missed, fmt.Sprintf("%s(%s)", r.Name, r.Played))
+			}
+		}
+		missStr := "none"
+		if len(missed) > 0 {
+			missStr = strings.Join(missed, ", ")
+		}
+		fmt.Printf("%-8s %2d/%-2d  missed: %s\n", name, passed, len(puzzles), missStr)
+	}
+	fmt.Println(strings.Repeat("-", 72))
 }
 
 func makeDifficultySpec(d protocol.Difficulty) botSpec {
@@ -149,12 +232,13 @@ func parseMatchups(raw string, specs map[string]botSpec) ([]pairSpec, error) {
 		return []pairSpec{
 			{a: "master", b: "strong"},
 			{a: "strong", b: "club"},
-			{a: "club", b: "novice"},
+			{a: "strong", b: "greedy"},
 			{a: "club", b: "greedy"},
-			{a: "master", b: "greedy"},
+			{a: "club", b: "novice"},
+			{a: "novice", b: "random"},
 		}, nil
 	case "all":
-		order := []string{"master", "strong", "club", "novice", "greedy"}
+		order := []string{"master", "strong", "club", "greedy", "novice", "random"}
 		var out []pairSpec
 		for i := range order {
 			for j := i + 1; j < len(order); j++ {

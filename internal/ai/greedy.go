@@ -102,3 +102,36 @@ func (g *GreedyBot) ChooseMove(_ context.Context, board *engine.Board) (SearchRe
 		Elapsed: time.Since(start),
 	}, nil
 }
+
+type RandomBot struct {
+	rng      fastRNG
+	legalBuf [engine.MaxPoints]engine.Point
+}
+
+func NewRandomBot(seed uint64) *RandomBot {
+	s := seed
+	if s == 0 {
+		s = uint64(time.Now().UnixNano())
+	}
+	return &RandomBot{rng: newFastRNG(s)}
+}
+
+func (r *RandomBot) SetSeed(seed uint64) {
+	if seed == 0 {
+		seed = uint64(time.Now().UnixNano())
+	}
+	r.rng.Seed(seed)
+}
+
+func (r *RandomBot) ChooseMove(_ context.Context, board *engine.Board) (SearchResult, error) {
+	if board.Finished() {
+		return SearchResult{}, engine.ErrGameOver
+	}
+	start := time.Now()
+	legal := board.LegalMoves(r.legalBuf[:0])
+	if len(legal) == 0 {
+		return SearchResult{Move: engine.PassPoint, WinRate: 0.5, Elapsed: time.Since(start)}, nil
+	}
+	pick := legal[r.rng.Intn(len(legal))]
+	return SearchResult{Move: pick, WinRate: 0.5, Elapsed: time.Since(start)}, nil
+}
