@@ -158,12 +158,12 @@ export function validateGameConfig(raw: unknown): ValidationResult<GameConfig> {
 
 export const DEFAULT_PRESETS = [
   {
-    id: "standard-9",
-    name: "Standard 9x9",
-    description: "9x9 · First to 10 captures · Extended capture race",
+    id: "micro-5",
+    name: "Micro 5x5",
+    description: "5x5 · First capture wins · Quickest way to learn liberties",
     config: {
-      boardSize: 9,
-      captureTarget: 10,
+      boardSize: 5,
+      captureTarget: 1,
       opening: "empty",
       timeControl: { kind: "unlimited" },
       hostColor: "black",
@@ -184,34 +184,34 @@ export const DEFAULT_PRESETS = [
   {
     id: "crosscut-duel",
     name: "Cross-Cut Duel",
-    description: "9x9 · First capture · Center cross-cut · 3+2 blitz",
+    description: "9x9 · First capture · Center cross-cut opening",
     config: {
       boardSize: 9,
       captureTarget: 1,
       opening: "crosscut",
-      timeControl: { kind: "fischer", baseMs: 180_000, incrementMs: 2_000 },
-      hostColor: "random",
+      timeControl: { kind: "unlimited" },
+      hostColor: "black",
     },
   },
   {
     id: "quick-7",
     name: "Quick 7x7",
-    description: "7x7 · First to 5 captures · 3+2 blitz",
+    description: "7x7 · First to 5 captures · Fast multi-capture skirmishes",
     config: {
       boardSize: 7,
       captureTarget: 5,
       opening: "empty",
-      timeControl: { kind: "fischer", baseMs: 180_000, incrementMs: 2_000 },
+      timeControl: { kind: "unlimited" },
       hostColor: "black",
     },
   },
   {
-    id: "micro-5",
-    name: "Micro 5x5",
-    description: "5x5 · First to 3 captures · Rapid tactical warm-up",
+    id: "standard-9",
+    name: "Standard 9x9",
+    description: "9x9 · First to 10 captures · Extended capture race",
     config: {
-      boardSize: 5,
-      captureTarget: 3,
+      boardSize: 9,
+      captureTarget: 10,
       opening: "empty",
       timeControl: { kind: "unlimited" },
       hostColor: "black",
@@ -220,12 +220,12 @@ export const DEFAULT_PRESETS = [
   {
     id: "deep-13",
     name: "Deep 13x13",
-    description: "13x13 · First to 10 captures · 5+3 rapid",
+    description: "13x13 · First to 10 captures · Full-board ladders and battles",
     config: {
       boardSize: 13,
       captureTarget: 10,
       opening: "empty",
-      timeControl: { kind: "fischer", baseMs: 300_000, incrementMs: 3_000 },
+      timeControl: { kind: "unlimited" },
       hostColor: "black",
     },
   },

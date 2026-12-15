@@ -197,10 +197,26 @@ func TestRoomFischerClockTimeoutAndIncrement(t *testing.T) {
 	hostAtt, _ := r.Attach(host.SeatToken)
 	_, _ = r.Attach(guest.SeatToken)
 
-	// Black thinks 5s then plays -> 60s - 5s + 2s = 57s.
-	clk.Advance(5 * time.Second)
+	// Opening moves (moves 1 and 2) keep clocks paused until both players move.
+	clk.Advance(20 * time.Second)
+	r.Tick()
 	if err := r.Play(host.SeatToken, 12); err != nil {
-		t.Fatalf("Play: %v", err)
+		t.Fatalf("Play move 1: %v", err)
+	}
+	clk.Advance(15 * time.Second)
+	r.Tick()
+	if err := r.Play(guest.SeatToken, 6); err != nil {
+		t.Fatalf("Play move 2: %v", err)
+	}
+	afterOpen := drainLatestState(t, hostAtt.Outbound)
+	if afterOpen.Clocks == nil || afterOpen.Clocks.BlackMs != 60_000 || afterOpen.Clocks.WhiteMs != 60_000 || afterOpen.Clocks.ActiveColor != protocol.ColorBlack {
+		t.Fatalf("clocks after opening = %+v, want 60000/60000 active=black", afterOpen.Clocks)
+	}
+
+	// Black thinks 5s on move 3 then plays -> 60s - 5s + 2s = 57s.
+	clk.Advance(5 * time.Second)
+	if err := r.Play(host.SeatToken, 13); err != nil {
+		t.Fatalf("Play move 3: %v", err)
 	}
 	st := drainLatestState(t, hostAtt.Outbound)
 	if st.Clocks == nil || st.Clocks.BlackMs != 57_000 || st.Clocks.ActiveColor != protocol.ColorWhite {
@@ -231,6 +247,10 @@ func TestRoomDisconnectGraceReconnectAndAbandon(t *testing.T) {
 	r, _ := mgr.GetRoom(host.Code)
 	hostAtt, _ := r.Attach(host.SeatToken)
 	guestAtt, _ := r.Attach(guest.SeatToken)
+
+	// Complete opening moves so clocks begin ticking on Black's turn.
+	_ = r.Play(host.SeatToken, 12)
+	_ = r.Play(guest.SeatToken, 6)
 
 	// Black uses 10s, then White disconnects -> enters grace_pause and freezes Black's clock at 50s.
 	clk.Advance(10 * time.Second)

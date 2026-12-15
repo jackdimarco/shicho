@@ -125,12 +125,12 @@ func ValidateGameConfig(cfg GameConfig) error {
 func DefaultPresets() []FormatPreset {
 	return []FormatPreset{
 		{
-			ID:          "standard-9",
-			Name:        "Standard 9x9",
-			Description: "9x9 · First to 10 captures · Extended capture race",
+			ID:          "micro-5",
+			Name:        "Micro 5x5",
+			Description: "5x5 · First capture wins · Quickest way to learn liberties",
 			Config: GameConfig{
-				BoardSize:     9,
-				CaptureTarget: 10,
+				BoardSize:     5,
+				CaptureTarget: 1,
 				Opening:       OpeningEmpty,
 				TimeControl:   TimeControl{Kind: TimeControlUnlimited},
 				HostColor:     HostColorBlack,
@@ -151,34 +151,34 @@ func DefaultPresets() []FormatPreset {
 		{
 			ID:          "crosscut-duel",
 			Name:        "Cross-Cut Duel",
-			Description: "9x9 · First capture · Center cross-cut · 3+2 blitz",
+			Description: "9x9 · First capture · Center cross-cut opening",
 			Config: GameConfig{
 				BoardSize:     9,
 				CaptureTarget: 1,
 				Opening:       OpeningCrossCut,
-				TimeControl:   TimeControl{Kind: TimeControlFischer, BaseMs: 180_000, IncrementMs: 2_000},
-				HostColor:     HostColorRandom,
+				TimeControl:   TimeControl{Kind: TimeControlUnlimited},
+				HostColor:     HostColorBlack,
 			},
 		},
 		{
 			ID:          "quick-7",
 			Name:        "Quick 7x7",
-			Description: "7x7 · First to 5 captures · 3+2 blitz",
+			Description: "7x7 · First to 5 captures · Fast multi-capture skirmishes",
 			Config: GameConfig{
 				BoardSize:     7,
 				CaptureTarget: 5,
 				Opening:       OpeningEmpty,
-				TimeControl:   TimeControl{Kind: TimeControlFischer, BaseMs: 180_000, IncrementMs: 2_000},
+				TimeControl:   TimeControl{Kind: TimeControlUnlimited},
 				HostColor:     HostColorBlack,
 			},
 		},
 		{
-			ID:          "micro-5",
-			Name:        "Micro 5x5",
-			Description: "5x5 · First to 3 captures · Rapid tactical warm-up",
+			ID:          "standard-9",
+			Name:        "Standard 9x9",
+			Description: "9x9 · First to 10 captures · Extended capture race",
 			Config: GameConfig{
-				BoardSize:     5,
-				CaptureTarget: 3,
+				BoardSize:     9,
+				CaptureTarget: 10,
 				Opening:       OpeningEmpty,
 				TimeControl:   TimeControl{Kind: TimeControlUnlimited},
 				HostColor:     HostColorBlack,
@@ -187,12 +187,12 @@ func DefaultPresets() []FormatPreset {
 		{
 			ID:          "deep-13",
 			Name:        "Deep 13x13",
-			Description: "13x13 · First to 10 captures · 5+3 rapid",
+			Description: "13x13 · First to 10 captures · Full-board ladders and battles",
 			Config: GameConfig{
 				BoardSize:     13,
 				CaptureTarget: 10,
 				Opening:       OpeningEmpty,
-				TimeControl:   TimeControl{Kind: TimeControlFischer, BaseMs: 300_000, IncrementMs: 3_000},
+				TimeControl:   TimeControl{Kind: TimeControlUnlimited},
 				HostColor:     HostColorBlack,
 			},
 		},

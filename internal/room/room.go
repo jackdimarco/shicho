@@ -318,7 +318,7 @@ func (r *Room) handleAttach(token string) (Attachment, error) {
 		r.phase = protocol.RoomPhasePlaying
 		r.gracePlayer = ""
 		r.graceDeadline = time.Time{}
-		if r.isTimed() {
+		if r.clocksStarted() {
 			r.activeClock = r.game.Turn().ProtocolColor()
 			r.lastClockAt = now
 		}
@@ -367,7 +367,8 @@ func (r *Room) handleMove(token string, point int, isPass bool) error {
 	}
 
 	now := r.opts.Now()
-	if r.isTimed() {
+	wasTicking := r.clocksStarted()
+	if wasTicking {
 		r.deductActiveClock(now)
 		if r.clockRemaining(s.color) <= 0 {
 			r.finishByTimeout(s.color, now)
@@ -399,8 +400,10 @@ func (r *Room) handleMove(token string, point int, isPass bool) error {
 		return nil
 	}
 
-	if r.isTimed() {
-		r.addIncrement(s.color)
+	if r.clocksStarted() {
+		if wasTicking {
+			r.addIncrement(s.color)
+		}
 		r.activeClock = r.game.Turn().ProtocolColor()
 		r.lastClockAt = now
 	}
@@ -557,7 +560,11 @@ func (r *Room) isTimed() bool {
 	return r.config.TimeControl.Kind == protocol.TimeControlFischer
 }
 
-func (r *Room) initClocks(now time.Time) {
+func (r *Room) clocksStarted() bool {
+	return r.isTimed() && len(r.game.History()) >= 2
+}
+
+func (r *Room) initClocks(_ time.Time) {
 	if !r.isTimed() {
 		r.blackMs = 0
 		r.whiteMs = 0
@@ -566,8 +573,7 @@ func (r *Room) initClocks(now time.Time) {
 	}
 	r.blackMs = r.config.TimeControl.BaseMs
 	r.whiteMs = r.config.TimeControl.BaseMs
-	r.activeClock = r.game.Turn().ProtocolColor()
-	r.lastClockAt = now
+	r.activeClock = ""
 }
 
 func (r *Room) deductActiveClock(now time.Time) {

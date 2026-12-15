@@ -36,9 +36,11 @@ describe.each([true, false])("match setup with expanded controls %s", (expanded)
       expect(tile).toContain(`First to ${String(preset.config.captureTarget)}`);
     }
     for (const tier of DIFFICULTIES) expect(html).toContain(tier.label);
-    expect(html).toContain(">Untimed<");
-    expect(html).toContain(">3+2<");
-    expect(html).toContain(">5+3<");
+    expect(html).toContain(">5×5<");
+    expect(html).toContain(">7×7<");
+    expect(html).toContain(">9×9<");
+    expect(html).toContain(">13×13<");
+    expect(html).toContain(">First to 5<");
     expect(html).toContain(">First to 10<");
     expect(html).toContain("Play vs. Bot");
     expect(html).toContain("Play a friend");

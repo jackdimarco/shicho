@@ -132,7 +132,7 @@ describe("GameSessionStore", () => {
     const store = new GameSessionStore({ transport });
 
     expect(store.getSnapshot().phase).toBe("setup");
-    expect(store.getSnapshot().snapshot.boardSize).toBe(9);
+    expect(store.getSnapshot().snapshot.boardSize).toBe(5);
 
     store.selectPreset("deep-13");
     expect(store.getSnapshot().draftConfig.boardSize).toBe(13);
@@ -307,8 +307,8 @@ describe("GameSessionStore", () => {
     });
 
     expect(store.getSnapshot().phase).toBe("playing");
-    store.play(40);
-    expect(remote.playedPoints).toEqual([40]);
+    store.play(12);
+    expect(remote.playedPoints).toEqual([12]);
 
     remote.emit({
       kind: "room_state",

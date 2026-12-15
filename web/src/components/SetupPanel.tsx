@@ -12,7 +12,7 @@ import {
 import type { CustomConfigPatch } from "../session/GameSessionStore.ts";
 import { FormatMotif } from "./FormatMotif.tsx";
 import { Glyph } from "./Glyph.tsx";
-import { MatchFormat, timeLabel } from "./MatchFormat.tsx";
+import { MatchFormat } from "./MatchFormat.tsx";
 import styles from "./SetupPanel.module.css";
 
 export interface SetupPanelProps {
@@ -39,22 +39,22 @@ export const DIFFICULTIES: readonly {
   {
     id: "novice",
     label: "Novice",
-    note: "Spots direct captures but misses traps.",
+    note: "A relaxed starting point for learning the rules.",
   },
   {
     id: "club",
     label: "Club",
-    note: "Reads local atari exchanges and cuts.",
+    note: "Steady, competitive play for casual matches.",
   },
   {
     id: "strong",
     label: "Strong",
-    note: "Reads ladders and punishes risky moves.",
+    note: "Sharp and unforgiving against loose moves.",
   },
   {
     id: "master",
     label: "Master",
-    note: "Looks further ahead for tactical traps.",
+    note: "Relentless tactical pressure from move one.",
   },
 ];
 
@@ -108,7 +108,7 @@ function FormatPicker({
               <strong>{shortName(name)}</strong>
               <span className={styles.spec}>
                 <span>{config.boardSize}×{config.boardSize}</span>
-                <span>{timeLabel(config)}</span>
+                {config.opening === "crosscut" && <span>Cross-Cut</span>}
               </span>
               <span>First to {config.captureTarget}</span>
               {selectedPresetId === id && <i><Glyph name="check" size={13} /></i>}
