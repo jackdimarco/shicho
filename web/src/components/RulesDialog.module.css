@@ -1,0 +1,100 @@
+.dialog {
+  width: min(520px, 100% - 24px);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px clamp(16px, 4vw, 24px);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.header button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.header button:hover {
+  background: var(--surface-2);
+}
+
+.body {
+  display: grid;
+  gap: 18px;
+  padding: 18px clamp(16px, 4vw, 24px) 24px;
+}
+
+.section h3,
+.illustrated h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.section p,
+.illustrated p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.illustrated {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.section + .section {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.diagram {
+  width: 88px;
+  height: 88px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.list strong,
+.section strong,
+.illustrated strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 420px) {
+  .illustrated {
+    grid-template-columns: 1fr;
+  }
+
+  .diagram {
+    justify-self: center;
+  }
+}

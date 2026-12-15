@@ -7,6 +7,7 @@ import { BoardSvg } from "./BoardSvg.tsx";
 import { Crosscut } from "./Crosscut.tsx";
 import { MatchHud } from "./MatchHud.tsx";
 import { RoomBanner } from "./RoomBanner.tsx";
+import { RulesDialog } from "./RulesDialog.tsx";
 import { SettingsPopover } from "./SettingsPopover.tsx";
 import { SetupPanel } from "./SetupPanel.tsx";
 
@@ -36,6 +37,7 @@ export function App() {
       <header className={styles.header}>
         <Crosscut />
         <div className={styles.headerActions}>
+          <RulesDialog />
           <button
             type="button"
             className={styles.muteBtn}
