@@ -24,6 +24,15 @@ sessionStore.subscribeSound((cue) => {
 });
 
 if (typeof window !== "undefined") {
+  const unlockAudio = (): void => {
+    soundEngine.unlock();
+  };
+  window.addEventListener("pointerdown", unlockAudio, { capture: true, passive: true });
+  window.addEventListener("touchstart", unlockAudio, { capture: true, passive: true });
+  window.addEventListener("touchend", unlockAudio, { capture: true, passive: true });
+  window.addEventListener("click", unlockAudio, { capture: true, passive: true });
+  window.addEventListener("keydown", unlockAudio, { capture: true, passive: true });
+
   const initialRoomCode = parseRoomCodeFromPath(window.location.pathname);
   if (initialRoomCode) {
     sessionStore.joinRoom(initialRoomCode);

@@ -5,14 +5,42 @@ export interface SoundEngineOptions {
   readonly createContext?: () => AudioContext | null;
 }
 
+interface WebkitAudioWindow {
+  readonly webkitAudioContext?: typeof AudioContext;
+}
+
+interface AudioSessionNavigator {
+  readonly audioSession?: { type: string };
+}
+
 function defaultCreateContext(): AudioContext | null {
-  if (typeof AudioContext === "undefined") {
+  const Ctor =
+    typeof AudioContext !== "undefined"
+      ? AudioContext
+      : typeof window !== "undefined"
+        ? (window as unknown as WebkitAudioWindow).webkitAudioContext
+        : undefined;
+  if (!Ctor) {
     return null;
   }
   try {
-    return new AudioContext();
+    return new Ctor();
   } catch {
     return null;
+  }
+}
+
+function preferPlaybackAudioSession(): void {
+  if (typeof navigator === "undefined") {
+    return;
+  }
+  try {
+    const nav = navigator as unknown as AudioSessionNavigator;
+    if (nav.audioSession && nav.audioSession.type !== "playback") {
+      nav.audioSession.type = "playback";
+    }
+  } catch {
+    // Some browsers expose audioSession as read-only or reject "playback".
   }
 }
 
@@ -21,10 +49,40 @@ export class SoundEngine {
   private readonly createContext: () => AudioContext | null;
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private primed = false;
 
   constructor(options: SoundEngineOptions) {
     this.isEnabled = options.isEnabled;
     this.createContext = options.createContext ?? defaultCreateContext;
+  }
+
+  unlock(): void {
+    if (!this.isEnabled()) {
+      return;
+    }
+    preferPlaybackAudioSession();
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      return;
+    }
+    if (ctx.state === "running" && this.primed) {
+      return;
+    }
+    if (ctx.state !== "running") {
+      void ctx.resume().catch(() => {});
+    }
+    if (!this.primed) {
+      try {
+        const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+        this.primed = true;
+      } catch {
+        // Ignore if context is not yet ready for buffer playback.
+      }
+    }
   }
 
   play(cue: SoundCue): void {
@@ -35,10 +93,24 @@ export class SoundEngine {
     if (!ctx) {
       return;
     }
-    if (ctx.state === "suspended") {
-      void ctx.resume();
+    if (ctx.state === "closed") {
+      return;
     }
+    if (ctx.state !== "running") {
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.isEnabled() && this.ctx === ctx && ctx.state === "running") {
+            this.triggerCue(ctx, cue);
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+    this.triggerCue(ctx, cue);
+  }
 
+  private triggerCue(ctx: AudioContext, cue: SoundCue): void {
     const t = ctx.currentTime;
     switch (cue) {
       case "place":
@@ -73,6 +145,7 @@ export class SoundEngine {
       void this.ctx.close();
       this.ctx = null;
       this.noiseBuffer = null;
+      this.primed = false;
     }
   }
 
