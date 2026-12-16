@@ -191,13 +191,25 @@ func TestClubBeatsNoviceAndStrongBeatsGreedy(t *testing.T) {
 		}
 	}
 
+	makeDeterministic := func(d protocol.Difficulty) func(seed uint64) Bot {
+		return func(s uint64) Bot {
+			opts, err := OptionsForDifficulty(d)
+			if err != nil {
+				t.Fatalf("OptionsForDifficulty(%s): %v", d, err)
+			}
+			opts.Seed = s
+			opts.MaxDuration = 0
+			return NewMCTSBot(opts)
+		}
+	}
+
 	runPair("club_vs_novice", 8,
-		func(s uint64) Bot { bot, _ := NewBotForDifficulty(protocol.DifficultyClub, s); return bot },
-		func(s uint64) Bot { bot, _ := NewBotForDifficulty(protocol.DifficultyNovice, s); return bot },
+		makeDeterministic(protocol.DifficultyClub),
+		makeDeterministic(protocol.DifficultyNovice),
 		6,
 	)
 	runPair("strong_vs_greedy", 8,
-		func(s uint64) Bot { bot, _ := NewBotForDifficulty(protocol.DifficultyStrong, s); return bot },
+		makeDeterministic(protocol.DifficultyStrong),
 		func(s uint64) Bot { return NewGreedyBot(s) },
 		6,
 	)
