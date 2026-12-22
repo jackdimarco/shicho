@@ -1,13 +1,11 @@
 <h1>
-  <img src="web/src/assets/crosscut.svg" alt="Shicho" width="28" height="28" align="absmiddle" />
+  <img src="web/src/assets/crosscut.svg" alt="Shicho" width="40" height="40" align="top" />
   Shicho
 </h1>
 
 Capture Go in the browser, with WebAssembly bots and live 2-player rooms.
 
-[![CI](https://github.com/jackdimarco/shicho/actions/workflows/ci.yml/badge.svg)](https://github.com/jackdimarco/shicho/actions/workflows/ci.yml)
-![Go 1.24](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white)
-![TypeScript 5.8](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
+[![CI](https://img.shields.io/github/actions/workflow/status/jackdimarco/shicho/ci.yml?branch=main&label=CI)](https://github.com/jackdimarco/shicho/actions/workflows/ci.yml) ![Go 1.24](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white) ![TypeScript 5.8](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
 
 <img src="docs/gameplay.gif" alt="Shicho mid-game match in the Vermilion theme" width="800" />
 
